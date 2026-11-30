@@ -3549,6 +3549,23 @@ class MainWindow(QMainWindow):
         if not self._retile(reps):
             self._tile_restore = restore
 
+    # ── moving between screens ──────────────────────────────────────────
+    @guard(default=False)
+    def event(self, event) -> bool:
+        """Paint the whole window again when it reaches a screen of another density.
+
+        Dragged between a Retina screen and an ordinary one, the window is drawn
+        at the new pixel ratio, but macOS keeps an image of it at the old one
+        over its top-left corner, half or twice the size, until the window is
+        painted as a whole. Painting it while this event is delivered is too
+        early, and the image comes back: it waits for the next turn of the
+        event loop. The event exists from Qt 6.6, hence the lookup.
+        """
+        changed = getattr(QEvent, "DevicePixelRatioChange", None)
+        if changed is not None and event.type() == changed:
+            QTimer.singleShot(0, self, self.update)
+        return super().event(event)
+
     # ── drag and drop ───────────────────────────────────────────────────
     @guard()
     def dragEnterEvent(self, event) -> None:
