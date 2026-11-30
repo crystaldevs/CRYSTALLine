@@ -2055,14 +2055,13 @@ class MainWindow(QMainWindow):
         a worker, each kept with the plot, which reads one only when an edit
         brings in a run it has not got.
         """
-        from crystalline import crystalio
         from crystalline.crystalio import cnm
         from crystalline.ui.panels import cnm_options
         from crystalline.ui.panels.cnm_dialog import CNMSeriesDialog
 
         candidates = []
         for tab in self._tabs:
-            if tab.path and tab.path not in candidates and crystalio.has_local_modes(tab.path):
+            if tab.path and tab.path not in candidates and self._tab_has_local_modes(tab):
                 candidates.append(tab.path)
         dialog = CNMSeriesDialog(candidates, self)
         self._restore_dialog(dialog, "cnm_series")
@@ -2089,8 +2088,13 @@ class MainWindow(QMainWindow):
 
         def draw(paths, labels, axis, mode, threshold, min_overlap, legend,
                  frequencies=True, group_colours=None):
+            read = runs(paths)
+            # A number the new first run of an edit has not got: its lowest
+            # mode, as the list beside the plot then shows (CNMSeriesOptions).
+            if mode not in read[0].modes:
+                mode = read[0].modes[0]
             drawn["figure"] = cnm.plot_cnm_series(
-                runs(paths), labels=labels, mode=mode, axis=axis, threshold=threshold,
+                read, labels=labels, mode=mode, axis=axis, threshold=threshold,
                 min_overlap=min_overlap, legend=legend, frequencies=frequencies,
                 group_colours=group_colours, colours=colours)
             return drawn["figure"]
@@ -2115,7 +2119,10 @@ class MainWindow(QMainWindow):
                        "min_overlap": cnm.DEFAULT_MIN_OVERLAP, "legend": True}
             recipe = PlotRecipe(
                 draw=draw, edit=ask, title=cnm_options.series_title,
-                controls=lambda: cnm_options.CNMSeriesOptions(first), options=options,
+                # The runs read so far, for the mode list to follow an edit that
+                # puts another run first: read by then, on the draw's worker.
+                controls=lambda: cnm_options.CNMSeriesOptions(first, held.get),
+                options=options,
                 aspect=lambda chosen: cnm.series_aspect(len(chosen["paths"]), drawn["figure"]))
             figure, _options = recipe.redrawn()
             return recipe, figure
@@ -2128,6 +2135,23 @@ class MainWindow(QMainWindow):
         count = len(series["paths"])
         self._run_busy(build, f"Reading the local modes of {count} runs…", show,
                        "Series failed")
+
+    @staticmethod
+    def _tab_has_local_modes(tab) -> bool:
+        """Whether ``tab``'s file has a LOCMODES section, as found when it was read.
+
+        From the probe :func:`_read_file` ran on the worker, kept with the tab
+        (or with what waits to fill it), rather than scanning every open output
+        again on the UI thread each time the series dialog opens (Davide
+        Mitoli, PR #34). A file whose probe gave no answer is not offered; it
+        can still be added from disk.
+        """
+        found = tab.capabilities.get(("locmodes", tab.path))
+        if found is None and tab.pending is not None:
+            pending_path, read = tab.pending
+            if pending_path == tab.path:
+                found = getattr(read, "capabilities", {}).get("locmodes")
+        return bool(found)
 
     def _update_cnm_actions(self) -> None:
         """Enable the CNM entry only for an output with a LOCMODES section.

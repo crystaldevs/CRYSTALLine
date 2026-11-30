@@ -23,8 +23,9 @@ redrawn into an error.
 
 from __future__ import annotations
 
+import math
 import os
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
@@ -58,6 +59,7 @@ from crystalline.crystalio.cnm import (
     drawn_groups,
     named_palette,
     series_labels,
+    span_edges,
 )
 from crystalline.ui.panels.controls import LABEL_COLUMN, Section, range_row, slider_row
 
@@ -299,10 +301,13 @@ class CNMOptions(_ColouredGroups, QWidget):
         self.modes.itemChanged.connect(self._on_ticked)
         section.add_wide(self.modes)
 
+        # From zero, or a hundred below the lowest mode when that is imaginary:
+        # a negative frequency is a mode too, and the span must reach it.
         top = max(run.frequencies, default=4000.0)
+        bottom = min(0.0, float(math.floor(min(run.frequencies, default=0.0)) - 100))
         low, high = run.default_window()
         _slider, self.fmin, self.fmax = range_row(
-            section, "Tick span (cm⁻¹)", low, high, 0.0, float(int(top) + 100),
+            section, "Tick span (cm⁻¹)", low, high, bottom, float(int(top) + 100),
             decimals=0, step=10.0, on_change=lambda _a, _b: self._on_window(),
         )
         tip = ("Ticks every mode between the two frequencies, and only those;\n"
@@ -439,7 +444,7 @@ class CNMOptions(_ColouredGroups, QWidget):
         if not ticked:
             return
         frequencies = [self._run.frequency(m) for m in ticked]
-        low, high = float(int(min(frequencies) - 0.5)), float(int(max(frequencies) + 0.5) + 1)
+        low, high = span_edges(min(frequencies), max(frequencies))
         self._following = True
         try:
             # The end that keeps the two in order first.
@@ -481,10 +486,17 @@ class CNMSeriesOptions(_ColouredGroups, QWidget):
 
     changed = Signal()
 
-    def __init__(self, first: CNMRun, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, first: CNMRun,
+                 run_of: Optional[Callable[[str], Optional[CNMRun]]] = None,
+                 parent: Optional[QWidget] = None) -> None:
+        """``run_of`` gives the run read from a path, or ``None`` if it has not
+        been read: for the mode list to follow an edit that puts another run
+        first. Asked only of a series already drawn, so never a read here."""
         super().__init__(parent)
         self._paths: tuple = ()
         self._labels: tuple = ()
+        self._first = first
+        self._run_of = run_of
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
@@ -493,11 +505,7 @@ class CNMSeriesOptions(_ColouredGroups, QWidget):
         # Numbered as in the first run: the series is followed from there, and
         # in the others the same mode can have another number.
         self.mode = QComboBox()
-        for number in first.modes:
-            self.mode.addItem(first.label(number), number)
-        self.mode.setToolTip(
-            f"The mode of the first run, {first.name}, to follow along the series."
-        )
+        self._list_modes(first)
         self.mode.currentIndexChanged.connect(lambda _i: self.changed.emit())
         mode.add("Mode", self.mode)
         self.min_overlap = slider_row(mode, "Least overlap", DEFAULT_MIN_OVERLAP,
@@ -522,8 +530,9 @@ class CNMSeriesOptions(_ColouredGroups, QWidget):
         self._label_form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.label_edits: List[QLineEdit] = []
         runs.add_wide(self._label_rows)
+        # In the text's own colour, as every note beside a plot: grey is for
+        # headings.
         self.label_problem = QLabel()
-        self.label_problem.setEnabled(False)
         self.label_problem.hide()
         runs.add_wide(self.label_problem)
         self.frequencies = QCheckBox("Frequencies under the labels")
@@ -558,6 +567,36 @@ class CNMSeriesOptions(_ColouredGroups, QWidget):
         if self._labels:
             options["labels"] = self._labels
         return options
+
+    def _list_modes(self, first: CNMRun) -> None:
+        """Offer the modes of ``first``, keeping the number chosen if it has it.
+
+        Without announcing it: the series is followed from its first run, so
+        when an edit puts another run first, the modes, their frequencies and
+        the run named are that run's (Davide Mitoli, PR #34: the list still
+        showed the old first run's).
+        """
+        chosen = self.mode.currentData()
+        blocked = self.mode.blockSignals(True)
+        try:
+            self.mode.clear()
+            for number in first.modes:
+                self.mode.addItem(first.label(number), number)
+            self.mode.setCurrentIndex(max(0, self.mode.findData(chosen)))
+        finally:
+            self.mode.blockSignals(blocked)
+        self.mode.setToolTip(
+            f"The mode of the first run, {first.name}, to follow along the series."
+        )
+        self._first = first
+
+    def _follow_first(self, paths: Sequence[str]) -> None:
+        """List the modes of the series' first run, if it is no longer the one listed."""
+        if not paths or self._run_of is None or paths[0] == self._first.path:
+            return
+        first = self._run_of(paths[0])
+        if first is not None:
+            self._list_modes(first)
 
     def _show_runs(self, paths: Sequence[str], labels: Sequence[str]) -> None:
         """A label field for each run, named by what tells its file apart."""
@@ -602,6 +641,8 @@ class CNMSeriesOptions(_ColouredGroups, QWidget):
             return
         blocked = self.blockSignals(True)
         try:
+            # The first run before the mode: its number is the first run's.
+            self._follow_first(options.get("paths") or ())
             index = self.mode.findData(options.get("mode"))
             if index >= 0:
                 self.mode.setCurrentIndex(index)

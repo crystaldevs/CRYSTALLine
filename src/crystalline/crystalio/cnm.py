@@ -142,9 +142,18 @@ class CNMRun:
             start = max(0, self.modes.index(around) - DEFAULT_WINDOW_MODES // 2)
         start = min(start, max(0, len(self.modes) - DEFAULT_WINDOW_MODES))
         chosen = self.frequencies[start:start + DEFAULT_WINDOW_MODES]
-        # Half a wavenumber out from the first and last, so that rounding the
-        # boxes' display never drops a mode on the edge.
-        return float(int(chosen[0] - 0.5)), float(int(chosen[-1] + 0.5) + 1)
+        return span_edges(chosen[0], chosen[-1])
+
+
+def span_edges(low: float, high: float) -> Tuple[float, float]:
+    """Whole wavenumbers round ``[low, high]``, a little out on either side.
+
+    Half a wavenumber out from the first and last, so that rounding the
+    boxes' display never drops a mode on the edge. Rounded down and up rather
+    than towards zero, which kept an imaginary mode (a negative frequency)
+    out of its own span (Davide Mitoli, PR #34).
+    """
+    return float(math.floor(low - 0.5)), float(math.floor(high + 0.5) + 1)
 
 
 def _spacegroup(text: str) -> str:
@@ -527,4 +536,5 @@ __all__ = [
     "plot_cnm_series",
     "series_aspect",
     "series_labels",
+    "span_edges",
 ]

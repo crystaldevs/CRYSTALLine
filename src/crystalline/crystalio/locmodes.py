@@ -51,7 +51,10 @@ _CARTESIAN = "CARTESIAN COORDINATES - PRIMITIVE CELL"
 _LATTICE = "DIRECT LATTICE VECTORS CARTESIAN COMPONENTS (ANGSTROM)"
 
 _SYMMOPS = re.compile(r"^\s*\*+\s+(\d+)\s+SYMMOPS - TRANSLATORS IN FRACTIONAL UNITS")
-_ELEMENT = re.compile(r"^[A-Z][a-z]?$")
+# An element as CRYSTAL prints it among the atoms of an internal coordinate:
+# one letter or two, the second a capital too (SI, not Si). Davide Mitoli
+# found the coordinates of every two-letter element left out (PR #34).
+_ELEMENT = re.compile(r"^[A-Za-z]{1,2}$")
 _INTEGER = re.compile(r"-?\d+")
 
 # CRYSTALClear's tables, as (marker, attribute, value column, angular constant?).
@@ -225,6 +228,9 @@ def _coordinate(row: dict, kind: str, count: int, value_column: str, angular: bo
         return None
     if any(not _ELEMENT.match(element) for element in elements):
         return None
+    # CRYSTAL prints a two-letter symbol in capitals (SI, CL), and it is
+    # written as the rest of the window writes it (Si, Cl).
+    elements = tuple(element.capitalize() for element in elements)
     return LocalCoordinate(number, kind, atoms, cells, elements, value, force_constant,
                            angular_constant, mass, frequency)
 

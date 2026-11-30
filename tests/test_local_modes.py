@@ -2,8 +2,10 @@
 
 The reader is checked on ``data/locmodes/h2o2_synthetic.out``: hydrogen peroxide
 in a 5 Å box, laid out as a CRYSTAL23 output lays out the blocks it reads, with
-made-up force constants — not a real run. A real one is checked, on the machine
-that has it, by a test that stays out of the repository.
+made-up force constants — not a real run. ``si2h2_synthetic.out`` is the same
+with silicon for oxygen, scaled to its bonds, for a two-letter element. A real
+one is checked, on the machine that has it, by a test that stays out of the
+repository.
 """
 
 import numpy as np
@@ -118,6 +120,24 @@ def test_every_bond_read_has_the_length_crystal_gives_it():
     from crystalline.crystalio import read_local_modes
 
     modes = read_local_modes(sample_path(_SYNTHETIC))
+    for c in modes.coordinates:
+        if c.kind == M.DISTANCE:
+            a, b = modes.points(c)
+            assert np.linalg.norm(b - a) == pytest.approx(c.value, abs=1e-4)
+
+
+def test_a_two_letter_element_is_read_as_crystal_prints_it():
+    """CRYSTAL prints silicon as SI. Every coordinate of it is read (Davide
+    Mitoli, PR #34: they were left out), named as the window names it."""
+    from crystalline.crystalio import has_local_modes, read_local_modes
+
+    path = sample_path("locmodes/si2h2_synthetic.out")
+    modes = read_local_modes(path)
+    assert has_local_modes(path)
+    assert [c.number for c in modes.coordinates] == [1, 2, 3, 4, 5, 6, 7]
+    bond, angle = modes.coordinates[0], modes.coordinates[4]
+    assert bond.elements == ("Si", "Si") and bond.atom_label() == "Si1–Si2"
+    assert angle.elements == ("H", "Si", "Si")
     for c in modes.coordinates:
         if c.kind == M.DISTANCE:
             a, b = modes.points(c)

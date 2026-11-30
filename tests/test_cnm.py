@@ -55,6 +55,15 @@ def test_the_modes_ticked_first_are_round_the_mode_selected_if_there_is_one():
     assert 25 in first and len(first) == cnm.DEFAULT_WINDOW_MODES
 
 
+def test_an_imaginary_mode_is_in_the_span_round_it():
+    """A negative frequency is a mode too (Davide Mitoli, PR #34): the span is
+    rounded out, down and up, not towards zero, which left it outside."""
+    run = _run(frequencies=(-50.3, 205.0, 310.0, 1500.0))
+    assert 4 in run.modes_in(*run.default_window())
+    assert cnm.span_edges(-50.3, -10.2) == (-51.0, -9.0)
+    assert cnm.span_edges(100.0, 205.0) == (99.0, 206.0)
+
+
 def test_the_groups_a_window_shows_are_those_over_the_threshold():
     """As plot_cry_cnm keeps them: a group reaching the threshold in any of the
     modes drawn gets a colour and a line of the legend."""
@@ -380,6 +389,25 @@ def test_the_window_ticks_a_span_and_single_modes_are_ticked_after(qapp):
     assert widget.count.text() == "no modes ticked" and checked[-1] is False
 
 
+def test_the_tick_span_reaches_below_zero_for_an_imaginary_mode(qapp):
+    from PySide6.QtCore import Qt
+
+    from crystalline.ui.panels.cnm_options import CNMOptions
+
+    widget = CNMOptions(_run(frequencies=(-50.3, 205.0, 310.0, 1500.0)))
+    assert 4 in widget.ticked()                              # ticked to begin with
+    assert widget.fmin.minimum() < -50.3
+    widget.fmin.setValue(100.0)
+    widget.fmax.setValue(400.0)
+    assert widget.ticked() == [5, 6]
+    widget.modes.item(0).setCheckState(Qt.Checked)           # mode 4, by hand
+    assert widget.ticked() == [4, 5, 6]
+    assert widget.fmin.value() <= -50.3                      # the handles go round it
+    widget.fmin.setValue(-60.0)
+    widget.fmax.setValue(0.0)
+    assert widget.ticked() == [4]
+
+
 def test_a_threshold_that_leaves_too_many_groups_is_said(qapp):
     from crystalline.ui.panels.cnm_options import CNMOptions
 
@@ -455,6 +483,29 @@ def test_a_series_is_followed_from_a_mode_of_its_first_run(qapp):
     assert widget.options() == {"mode": 6, "threshold": 3.0, "min_overlap": 0.7,
                                 "legend": False, "frequencies": False,
                                 "group_colours": {"1 NO (0.2)": "#00ff00"}}
+
+
+def test_the_mode_list_follows_an_edit_that_puts_another_run_first(qapp):
+    """The series is followed from its first run, so after an edit puts
+    another run first the modes offered are that run's (Davide Mitoli,
+    PR #34), the number chosen kept."""
+    from crystalline.ui.panels.cnm_options import CNMSeriesOptions
+
+    a = _run(path="/runs/a.out")
+    b = _run(frequencies=(110.0, 215.0, 320.0, 1510.0), path="/runs/b.out")
+    held = {run.path: run for run in (a, b)}
+    widget = CNMSeriesOptions(a, held.get)
+    widget.set_options({"paths": (a.path, b.path), "labels": ("a", "b"), "mode": 5})
+    assert widget.mode.currentText() == "Mode 5, 205.0 cm⁻¹"
+    changed = []
+    widget.changed.connect(lambda: changed.append(True))
+
+    widget.set_options({"paths": (b.path, a.path), "labels": ("b", "a"), "mode": 5})
+    assert [widget.mode.itemText(i) for i in range(widget.mode.count())] == [
+        "Mode 4, 110.0 cm⁻¹", "Mode 5, 215.0 cm⁻¹", "Mode 6, 320.0 cm⁻¹",
+        "Mode 7, 1510.0 cm⁻¹"]
+    assert widget.mode.currentData() == 5 and b.name in widget.mode.toolTip()
+    assert not changed                                       # the edit draws it already
 
 
 def test_each_bar_of_a_series_is_labelled_beside_the_plot(qapp):
@@ -618,6 +669,42 @@ def test_the_entry_is_offered_for_an_output_with_local_modes(window, monkeypatch
     assert window._cnm_action.isEnabled()
     show_tab(window, first)
     assert not window._cnm_action.isEnabled() and window._cnm_series_action.isEnabled()
+
+
+def test_the_series_offers_the_open_runs_without_reading_them_again(window, monkeypatch):
+    """From what was found as each file was read, not by scanning every open
+    output again on the UI thread (Davide Mitoli, PR #34)."""
+    import sample_data as sample
+    from _window import open_file
+    from PySide6.QtWidgets import QDialog
+
+    from crystalline import crystalio
+    from crystalline.ui.panels import cnm_dialog
+
+    plain = sample.path("thiourea/thiourea_pbed3_Ahlrichs-pVTZ_freqcalc_80K.out")
+    run = sample.path("coesite/coesite_ela.out")
+    monkeypatch.setattr(crystalio, "has_local_modes", lambda path: path == run)
+    monkeypatch.setattr(crystalio, "read_local_modes", lambda path: None)
+    open_file(window, plain)
+    open_file(window, run)
+
+    def scanned(path):
+        raise AssertionError(f"{path} scanned again")
+
+    monkeypatch.setattr(crystalio, "has_local_modes", scanned)
+    offered = []
+
+    class Offered(cnm_dialog.CNMSeriesDialog):
+        def __init__(self, paths, parent=None):
+            offered.append(list(paths))
+            super().__init__(paths, parent)
+
+        def exec(self):
+            return QDialog.Rejected
+
+    monkeypatch.setattr(cnm_dialog, "CNMSeriesDialog", Offered)
+    window._open_cnm_series()
+    assert offered == [[run]]
 
 
 def test_a_bar_clicked_selects_its_mode(window, monkeypatch):

@@ -165,8 +165,8 @@ class CNMSeriesDialog(QDialog):
         axis.addWidget(self.axis, 1)
         layout.addLayout(axis)
 
+        # Why OK is greyed, in the text's own colour: grey is for headings.
         self._problem = QLabel()
-        self._problem.setEnabled(False)
         layout.addWidget(self._problem)
 
         self._buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, self)
