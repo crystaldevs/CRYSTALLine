@@ -1,10 +1,11 @@
 """The characterisation of normal modes (CNM) of a LOCMODES run, and its figures.
 
-CRYSTALClear reads and draws it. The tests draw from a
-stand-in for its ``Crystal_output`` — the decomposition as a table, the
-frequencies — rather than from a run: the synthetic H₂O₂ output has a CNM but
-no frequencies. A real run is checked, on the machine that has it, by a test
-that stays out of the repository.
+CRYSTALClear reads and draws it. Most tests draw from a stand-in for its
+``Crystal_output`` — the decomposition as a table, the frequencies — which can
+be shaped to the case: the synthetic H₂O₂ output has a CNM but no frequencies.
+``locmodes/MgO_FREQ_locmodes_4.out``, a real run of rock salt, is read and
+drawn as it is, from the Plot menu. A large one is checked, on the machine that
+has it, by a test that stays out of the repository.
 """
 
 from types import SimpleNamespace
@@ -640,6 +641,31 @@ def test_a_series_drawn_before_is_shown_as_it_was(qapp, tmp_path):
     assert dialog.chosen() == [(files[1], "0.4")]
 
 
+# ── a real run ────────────────────────────────────────────────────────────
+# MgO in rock salt (CRYSTAL23, PBE): three optical modes at Γ, one frequency,
+# and 24 internal coordinates.
+_MGO = "locmodes/MgO_FREQ_locmodes_4.out"
+
+
+def test_a_real_run_is_read_grouped_by_its_symmetry():
+    """Its coordinates in the six sets CRYSTALClear finds equivalent in Fm-3m,
+    with the eigenvectors a series follows a mode by."""
+    import sample_data as sample
+
+    run = cnm.cnm_run(sample.path(_MGO))
+    assert run.modes == (4, 5, 6) and run.grouped and run.eigenvectors
+    # Read in THz, printed to four decimals: 12.8896 THz is 429.95 cm⁻¹ to 0.002.
+    assert run.frequencies == pytest.approx((429.9521,) * 3, abs=0.002)
+    assert run.label(4) == "Mode 4, 430.0 cm⁻¹"
+    assert (run.coordinates, run.groups) == (24, 6)
+    assert run.summary == ("3 normal modes, 24 internal coordinates in 6 sets "
+                           "equivalent by symmetry in Fm-3m (No. 225)")
+    assert run.default_modes() == [4, 5, 6]
+    # Each mode is the whole of its coordinates' shares, printed to 0.01 % each.
+    shares = run.output.cnm_sym.loc[[4, 5, 6]].sum(axis=1).tolist()
+    assert shares == pytest.approx([100.0] * 3, abs=24 * 0.005)
+
+
 # ── the window ────────────────────────────────────────────────────────────
 @pytest.fixture
 def window(qapp, monkeypatch, tmp_path):
@@ -743,3 +769,28 @@ def test_a_colour_chosen_beside_the_plot_redraws_it(window, monkeypatch, qtbot):
     bars = {c.get_label(): to_hex(c.patches[0].get_facecolor()) for c in tab.figure.axes[0].containers}
     assert bars["1 NO"] == dict(cnm.named_palette())["Red"]
     assert tab.controls.colours.box("1 NO").currentText() == "Red"   # the list follows
+
+
+def test_a_real_run_is_drawn_from_the_plot_menu(window, monkeypatch, qtbot):
+    """Nothing stood in: the run opened as File ▸ Open does it, the entry
+    offered, the decomposition read on a worker and drawn for the modes round
+    the first, and a bar clicked answers with its mode's frequency."""
+    import sample_data as sample
+    from _window import open_file
+    from PySide6.QtWidgets import QDialog
+
+    from crystalline.ui.panels.cnm_dialog import CNMDialog
+
+    monkeypatch.setattr(CNMDialog, "exec", lambda self: QDialog.Accepted)
+    picked = []
+    monkeypatch.setattr(window, "_select_mode_near", picked.append)
+    open_file(window, sample.path(_MGO))
+    assert window._cnm_action.isEnabled()
+    window._cnm_action.trigger()
+    qtbot.waitUntil(lambda: window.plot_panel.current_tab() is not None, timeout=20000)
+
+    tab = window.plot_panel.current_tab()
+    assert sorted(tab.recipe.options["modes"]) == [4, 5, 6]
+    assert len(cnm.drawn_groups(tab.figure)) > 1
+    tab._on_pick(0.1)                                        # the first bar
+    assert picked == [pytest.approx(429.95, abs=0.01)]

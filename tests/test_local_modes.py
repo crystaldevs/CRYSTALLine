@@ -3,8 +3,10 @@
 The reader is checked on ``data/locmodes/h2o2_synthetic.out``: hydrogen peroxide
 in a 5 Å box, laid out as a CRYSTAL23 output lays out the blocks it reads, with
 made-up force constants — not a real run. ``si2h2_synthetic.out`` is the same
-with silicon for oxygen, scaled to its bonds, for a two-letter element. A real
-one is checked, on the machine that has it, by a test that stays out of the
+with silicon for oxygen, scaled to its bonds, for a two-letter element.
+``MgO_FREQ_locmodes_4.out`` is a real run, small enough to ship: MgO in rock
+salt, read whole and opened in the window as File ▸ Open opens it. A large one
+is checked, on the machine that has it, by a test that stays out of the
 repository.
 """
 
@@ -142,6 +144,78 @@ def test_a_two_letter_element_is_read_as_crystal_prints_it():
         if c.kind == M.DISTANCE:
             a, b = modes.points(c)
             assert np.linalg.norm(b - a) == pytest.approx(c.value, abs=1e-4)
+
+
+# ── a real run ────────────────────────────────────────────────────────────
+# MgO in rock salt, a frequency run with LOCMODES (CRYSTAL23, PBE): two atoms in
+# a face-centred primitive cell, 48 operators, and 24 internal coordinates kept,
+# 6 Mg–O bonds and 18 Mg–O–Mg angles, of which six are the two bends of three
+# straight ones.
+_MGO = "locmodes/MgO_FREQ_locmodes_4.out"
+
+# CRYSTAL prints a value to four decimals: half the last place, and a little.
+_PRINTED = 5e-5 + 1e-9
+
+
+def _mgo():
+    from crystalline.crystalio import read_local_modes
+
+    return read_local_modes(sample_path(_MGO))
+
+
+def _numbered(modes, number):
+    return next(c for c in modes.coordinates if c.number == number)
+
+
+def test_a_real_run_is_read_whole():
+    """Every coordinate kept, with its local mode as printed, and magnesium
+    named as the window names it: CRYSTAL prints MG."""
+    modes = _mgo()
+    assert [c.number for c in modes.coordinates] == list(range(1, 25))
+    assert [c.kind for c in modes.coordinates] == [M.DISTANCE] * 6 + [M.ANGLE] * 18
+    assert modes.types == (12, 8) and modes.operation_count == 48
+    bond, angle = _numbered(modes, 1), _numbered(modes, 7)
+    assert bond.elements == ("O", "Mg") and bond.atom_label() == "O2–Mg1 (1 0 0)"
+    assert (bond.force_constant, bond.mass, bond.frequency) == (1.045, 9.596, 429.952)
+    assert bond.angular_force_constant is None
+    assert angle.elements == ("Mg", "O", "Mg")
+    assert (angle.force_constant, angle.angular_force_constant, angle.mass) == (0.523, 2.298, 75.343)
+
+
+def test_every_coordinate_of_the_real_run_is_where_crystal_has_it():
+    """Rebuilt from CRYSTAL's Cartesian block and the cell indices, in an
+    oblique cell, each bond is as long and each angle as wide as CRYSTAL prints
+    it. A straight angle is printed 180 for one bend and -180 for the other."""
+    modes = _mgo()
+    for c in modes.coordinates:
+        points = modes.points(c)
+        if c.kind == M.DISTANCE:
+            assert M.distance(points, 0, 1) == pytest.approx(c.value, abs=_PRINTED)
+        else:
+            assert M.angle(points, 0, 1, 2) == pytest.approx(abs(c.value), abs=_PRINTED)
+
+
+def test_a_straight_angle_of_the_real_run_is_its_two_bends():
+    """Mg–O–Mg straight through the oxygen: LOCMODES lists it twice, one bend
+    in each of two planes at right angles, each with a force constant of its own."""
+    modes = _mgo()
+    straight = _numbered(modes, 19)
+    found = modes.find(M.ANGLE, straight.atoms, modes.points(straight))
+    assert [(c.number, c.value, c.force_constant) for c in found] == [
+        (19, 180.0, 0.174), (20, -180.0, 0.244)]
+
+
+def test_an_angle_at_magnesium_is_none_of_the_real_runs():
+    """LOCMODES kept the angles at oxygen only. Half a body diagonal carries
+    rock salt's Mg sites onto its O sites; the crystal's operations keep each
+    kind of atom, so an angle at Mg is not carried onto one at O either."""
+    modes = _mgo()
+    oxygen, magnesium = modes.positions[1], modes.positions[0]
+    points = np.array([oxygen - modes.lattice[0], magnesium, oxygen - modes.lattice[1]])
+    assert M.angle(points, 0, 1, 2) == pytest.approx(90.0)
+    assert modes.find(M.ANGLE, (1, 0, 1), points) == ()
+    assert modes.find_by_symmetry(M.ANGLE, (1, 0, 1), points) == ()
+    assert len(modes.operations()) == 47      # all but the identity: the group CRYSTAL used
 
 
 def test_an_output_without_local_modes_has_none():
@@ -316,6 +390,39 @@ def test_local_modes_that_will_not_read_are_said_naming_their_file(window, monke
         "Local modes not read from coesite_ela.out: "
         "the LOCMODES section lists no internal coordinates")
     assert window.geometry_panel._local_modes is None
+
+
+def test_a_real_run_opens_with_its_local_modes_beside_what_is_measured(
+        window, monkeypatch, tmp_path):
+    """Nothing stood in: the run is read and opened as File ▸ Open does it, and
+    a bond and a straight angle measured on screen carry their local modes, into
+    the export too."""
+    from _window import atoms_on_screen, export, measure, open_file
+
+    open_file(window, sample_path(_MGO))
+    modes = window.geometry_panel._local_modes
+    assert modes is not None and len(modes) == 24
+
+    def measure_coordinate(number):
+        c = _numbered(modes, number)
+        atoms = atoms_on_screen(window, modes.points(c), c.atoms)
+        assert atoms is not None, f"coordinate {number} is not on screen"
+        return measure(window, atoms)
+
+    bond = measure_coordinate(1)
+    assert bond.value == pytest.approx(2.097, abs=_PRINTED)
+    assert [(c.number, c.force_constant) for c in bond.local] == [(1, 1.045)]
+    straight = measure_coordinate(19)
+    assert straight.value == pytest.approx(180.0, abs=_PRINTED)
+    assert [(c.number, c.force_constant) for c in straight.local] == [(19, 0.174), (20, 0.244)]
+
+    _offered, (header, *rows) = export(window, monkeypatch, tmp_path / "mgo.csv")
+    assert header == list(M.EXPORT_COLUMNS) + list(M.EXPORT_LOCAL_COLUMNS)
+    assert [row[4:8] for row in rows] == [
+        ["1", "O2–Mg1 (1 0 0)", "2.097", "1.045"],
+        ["19", "Mg1–O2 (0 0 -1)–Mg1 (1 1 -1)", "180.0", "0.174"],
+        ["20", "Mg1–O2 (0 0 -1)–Mg1 (1 1 -1)", "-180.0", "0.244"],
+    ]
 
 
 # ── by symmetry ───────────────────────────────────────────────────────────
