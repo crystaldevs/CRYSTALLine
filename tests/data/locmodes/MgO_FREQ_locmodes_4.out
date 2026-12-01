@@ -1,0 +1,981 @@
+nproc:1
+MPPcrystal executable in: /users/fbodo/SVN_PUB_REDUN/bin/Linux-gfortran_new/std/MPPcrystal
+Master system: Linux c031 5.15.0-47-generic #51-Ubuntu SMP Thu Aug 11 07:51:15 UTC 2022 x86_64 x86_64 x86_64 GNU/Linux
+ls -ltr $BINDIR
+total 420312
+-rwxr-xr-x 1 fbodo linuxusers 101574984 Oct  2  2024 properties
+-rwxr-xr-x 1 fbodo linuxusers 101637768 Mar 30 04:59 Pproperties
+-rwxr-xr-x 1 fbodo linuxusers 112705184 Mar 30 05:00 crystal
+-rwxr-xr-x 1 fbodo linuxusers 112772096 Mar 30 05:00 Pcrystal
+================================================================================
+Module loading in /lustre/scratch/client/users/fbodo/prova/tmp_p2196180
+================================================================================
+Loading gcc and openmpi modules ...
+1) # module load gcc/11.2.0
+2) # module load openmpi/4.1.6-a4ksrza
+Wrong parmode parameter (accepted values are: S, P or MPP)
+nproc:1
+Pcrystal executable in: /users/fbodo/SVN_PUB_REDUN/bin/Linux-gfortran_new/std/Pcrystal
+Master system: Linux c031 5.15.0-47-generic #51-Ubuntu SMP Thu Aug 11 07:51:15 UTC 2022 x86_64 x86_64 x86_64 GNU/Linux
+ls -ltr $BINDIR
+total 420312
+-rwxr-xr-x 1 fbodo linuxusers 101574984 Oct  2  2024 properties
+-rwxr-xr-x 1 fbodo linuxusers 101637768 Mar 30 04:59 Pproperties
+-rwxr-xr-x 1 fbodo linuxusers 112705184 Mar 30 05:00 crystal
+-rwxr-xr-x 1 fbodo linuxusers 112772096 Mar 30 05:00 Pcrystal
+================================================================================
+Module loading in /lustre/scratch/client/users/fbodo/prova/tmp_p2197121
+================================================================================
+Loading gcc and openmpi modules ...
+1) # module load gcc/11.2.0
+2) # module load openmpi/4.1.6-a4ksrza
+================================================================================
+Starting Pcrystal SLURM job
+================================================================================
+Time: Mon Mar 30 07:55:08 AM CDT 2026
+SLURM job ID: 23869873
+Master hostname: c031
+User: fbodo
+Input file: MgO_FREQ_locmodes_4.d12
+Output file: MgO_FREQ_locmodes_4.out
+Number of processors: 1
+Nodes list: c031
+================================================================================
+Creating temporary directory /lustre/scratch/client/users/fbodo/prova/tmp_p2197121 on each node...
+Copying input file MgO_FREQ_locmodes_4.d12 on each node...
+Copying Pcrystal on each node...
+================================================================================
+Contents of input file
+================================================================================
+
+CRYSTAL
+0 0 0
+225
+4.19400
+2
+12    0.00000000   0.000000000   0.000000000
+ 8   -0.50000000   0.500000000   0.500000000
+RAYCOV
+2
+12 0.79
+ 8 1.32 
+FREQCALC
+RESTART
+LOCMODES
+END
+BASISSET
+POB-TZVP-REV2
+DFT
+PBE
+END
+SHRINK
+8 8
+END
+================================================================================
+Time: Mon Mar 30 07:55:08 AM CDT 2026
+Starting Pcrystal job in /lustre/scratch/client/users/fbodo/prova/tmp_p2197121 on each node...
+================================================================================
+
+command /hpc/m3/spack/opt/spack/linux-ubuntu22.04-zen3/gcc-11.2.0/openmpi-4.1.6-a4ksrzarq4qdqcx545m6o47ytlwsgqyk/bin/mpirun -np 1 Pcrystal < /lustre/scratch/client/users/fbodo/prova/tmp_p2197121/INPUT
+/hpc/m3/spack/opt/spack/linux-ubuntu22.04-zen3/gcc-11.2.0/openmpi-4.1.6-a4ksrzarq4qdqcx545m6o47ytlwsgqyk/bin/mpirun
+ PROCESS            0  OF            1  WORKING
+
+         
+ *******************************************************************************
+ *                                                                             *
+ *                               CRYSTAL23                                     *
+ *                      public : 1.0.1 - October 2022                          *
+ *                       HTTP://WWW.CRYSTAL.UNITO.IT                           *
+ *                                                                             *
+ *                              MAIN AUTHORS                                   *
+ *                                                                             *
+ *  R. DOVESI(1,11), V.R. SAUNDERS(2), C. ROETTI(1,11), R. ORLANDO(1,11),      *
+ *  C.M. ZICOVICH-WILSON(1,3), F. PASCALE(4), B. CIVALLERI(1,11),              *
+ *  K. DOLL(5), N.M. HARRISON(6), I.J. BUSH(7), Ph. D'ARCO(8),                 *
+ *  M. LLUNELL(9), M. CAUSA'(10), Y. NOEL(8), L. MASCHIO(1,11), A. ERBA(1,11)  *
+ *  M. RE'RAT(14), S. CASASSA(1,11), B.G. SEARLE(2), J.K. DESMARAIS(1)         *
+ *                                                                             *
+ *        CONTRIBUTIONS TO THE CODE HAVE ALSO BEEN GIVEN BY                    *
+ *                                                                             *
+ *  M. FERRABONE(1,11), M. DE LA PIERRE(1,11), M. FERRERO(1,11),               *
+ *  J. BAIMA(1,11), E. ALBANESE(1,11), M.F. PEINTINGER(12), R. BAST(13),       *
+ *  B. KIRTMAN(15), V. LACIVITA(1,11), R. DEMICHELIS(1,16)                     *
+ *  G. BRANDEBURG(17), S. SALUSTRO(1,11), G. SANSONE(1,11)                     *
+ *  M.T. RUGGIERO(18), L.E. DAGA(1), L. DONA'(1), A. COSSARD(1)                *
+ *                                                                             *
+ * (1) THEORETICAL CHEMISTRY GROUP - UNIVERSITA' DI TORINO - TORINO (ITALY)    *
+ * (2) SCIENTIFIC COMPUTING DEPARTMENT - STFC DARESBURY (UK)                   *
+ * (3) UNIVERSIDAD AUTONOMA DEL ESTADO DE MORELOS - CUERNAVACA (MEXICO)        *
+ * (4) UNIVERSITE' DE LORRAINE - NANCY (FRANCE)                                *
+ * (5) UNIVERSITAET STUTTGART- STUTTGART (GERMANY)                             *
+ * (6) IMPERIAL COLLEGE - LONDON (UK)                                          *
+ * (7) SCIENTIFIC COMPUTING DEPARTMENT - STFC RAL (UK)                         *
+ * (8) UPMC - SORBONNE UNIVERSITES - PARIS (FRANCE)                            *
+ * (9) UNIVERSIDAD DE BARCELONA - BARCELONA (SPAIN)                            *
+ *(10) UNIVERSITA' DI NAPOLI "FEDERICO II" - NAPOLI (ITALY)                    *
+ *(11) NIS - NANOSTRUCTURED INTERFACES AND SURFACES - TORINO (ITALY)           *
+ *(12) MPI FUER CHEMISCHE ENERGIEKONVERSION - MUELHEIM AN DER RUHR (GERMANY)   *
+ *(13) UNIVERSITY OF TROMSO - TROMSO (NORWAY)                                  *
+ *(14) UNIVERSITE' DE PAU ET DES PAYS DE L'ADOUR - PAU (FRANCE)                *
+ *(15) UNIVERSITY OF CALIFORNIA SANTA BARBARA - SANTA BARBARA (USA)            *
+ *(16) CURTIN UNIVERSITY - PERTH (AUSTRALIA)                                   *
+ *(17) UNIVERSITY COLLEGE LONDON - LONDON (UK)                                 *
+ *(18) UNIVERSITY OF VERMONT - BURLINGTON (USA)                                *
+ *                                                                             *
+ *******************************************************************************
+ EEEEEEEEEE STARTING  DATE 30 03 2026 TIME 07:55:09.0
+                                                                                 
+
+ CRYSTAL CALCULATION
+ (INPUT ACCORDING TO THE INTERNATIONAL TABLES FOR X-RAY CRYSTALLOGRAPHY)
+ CRYSTAL FAMILY                       :  CUBIC       
+ CRYSTAL CLASS  (GROTH - 1921)        :  CUBIC HEXAKISOCTAHEDRAL              
+
+ SPACE GROUP (CENTROSYMMETRIC)        :  F M 3 M         
+
+ LATTICE PARAMETERS  (ANGSTROMS AND DEGREES) - CONVENTIONAL CELL
+        A           B           C        ALPHA        BETA       GAMMA
+     4.19400     4.19400     4.19400    90.00000    90.00000    90.00000
+
+
+ NUMBER OF IRREDUCIBLE ATOMS IN THE CONVENTIONAL CELL:    2
+
+ INPUT COORDINATES
+
+ ATOM AT. N.              COORDINATES
+   1  12     0.000000000000E+00  0.000000000000E+00  0.000000000000E+00
+   2   8    -5.000000000000E-01  5.000000000000E-01  5.000000000000E-01
+
+ *******************************************************************************
+
+ << INFORMATION >>: FROM NOW ON, ALL COORDINATES REFER TO THE PRIMITIVE CELL
+
+ *******************************************************************************
+
+ LATTICE PARAMETERS  (ANGSTROMS AND DEGREES) - PRIMITIVE CELL
+       A          B          C        ALPHA      BETA     GAMMA        VOLUME
+    2.96561    2.96561    2.96561    60.00000  60.00000  60.00000     18.442733
+
+ COORDINATES OF THE EQUIVALENT ATOMS (FRACTIONAL UNITS)
+
+ N. ATOM EQUIV AT. N.          X                  Y                  Z
+
+   1   1   1   12 MG    0.00000000000E+00  0.00000000000E+00  0.00000000000E+00
+
+   2   2   1    8 O    -5.00000000000E-01  5.00000000000E-01  5.00000000000E-01
+
+ NUMBER OF SYMMETRY OPERATORS         :   48
+ *******************************************************************************
+ * GEOMETRY EDITING - INPUT COORDINATES ARE GIVEN IN ANGSTROM         
+ *******************************************************************************
+
+ GEOMETRY NOW FULLY CONSISTENT WITH THE GROUP
+ *******************************************************************************
+ * MODIFICATION OF ATOMIC RADII
+ *******************************************************************************
+  AT. NO.  OLD RADIUS  NEW RADIUS
+     12       1.570       0.790
+      8       0.780       1.320
+
+ FRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQFRQ
+
+                       FREQUENCY CALCULATION
+
+ INFORMATION **** INPFREQ **** FREQUENCY CALCULATION RESTART(DATA FROM FREQINFO.DAT)
+ INFORMATION **** INPFREQ **** NEW DEFAULT - IMPOSING ECKART CONDITIONS TO THE HESSIAN
+
+ GCALCO - MAX INDICES DIRECT LATTICE VECTOR    14    14    14
+ NO.OF VECTORS CREATED 6999 STARS  105 RMAX    59.30910 BOHR
+
+ GEOMETRY FOR WAVE FUNCTION - DIMENSIONALITY OF THE SYSTEM    3
+ (NON PERIODIC DIRECTION: LATTICE PARAMETER FORMALLY SET TO 500)
+ *******************************************************************************
+ LATTICE PARAMETERS (ANGSTROMS AND DEGREES) - BOHR = 0.5291772083 ANGSTROM
+ PRIMITIVE CELL - CENTRING CODE 5/0 VOLUME=    18.442733 - DENSITY  3.600 g/cm^3
+         A              B              C           ALPHA      BETA       GAMMA 
+     2.96560584     2.96560584     2.96560584    60.000000  60.000000  60.000000
+ *******************************************************************************
+ ATOMS IN THE ASYMMETRIC UNIT    2 - ATOMS IN THE UNIT CELL:    2
+     ATOM                 X/A                 Y/B                 Z/C    
+ *******************************************************************************
+      1 T  12 MG    0.000000000000E+00  0.000000000000E+00  0.000000000000E+00
+      2 T   8 O     5.000000000000E-01 -5.000000000000E-01 -5.000000000000E-01
+
+ TRANSFORMATION MATRIX PRIMITIVE-CRYSTALLOGRAPHIC CELL
+ -1.0000  1.0000  1.0000  1.0000 -1.0000  1.0000  1.0000  1.0000 -1.0000
+
+ *******************************************************************************
+ CRYSTALLOGRAPHIC CELL (VOLUME=         73.77093338)
+         A              B              C           ALPHA      BETA       GAMMA 
+     4.19400000     4.19400000     4.19400000    90.000000  90.000000  90.000000
+
+ COORDINATES IN THE CRYSTALLOGRAPHIC CELL
+     ATOM                 X/A                 Y/B                 Z/C    
+ *******************************************************************************
+      1 T  12 MG    0.000000000000E+00  0.000000000000E+00  0.000000000000E+00
+      2 T   8 O    -5.000000000000E-01 -5.000000000000E-01 -5.000000000000E-01
+
+ T = ATOM BELONGING TO THE ASYMMETRIC UNIT
+
+ ****   48 SYMMOPS - TRANSLATORS IN FRACTIONAL UNITS
+ **** MATRICES AND TRANSLATORS IN THE CRYSTALLOGRAPHIC REFERENCE FRAME
+   V INV                    ROTATION MATRICES                   TRANSLATORS
+   1   1  1.00  0.00  0.00  0.00  1.00  0.00  0.00  0.00  1.00  0.00  0.00  0.00
+   2   2 -0.00  1.00  0.00  1.00 -0.00 -0.00 -1.00 -1.00 -1.00  0.00  0.00  0.00
+   3   3 -1.00 -1.00 -1.00  0.00  0.00  1.00 -0.00  1.00  0.00  0.00  0.00  0.00
+   4   4  0.00  0.00  1.00 -1.00 -1.00 -1.00  1.00 -0.00 -0.00  0.00  0.00  0.00
+   5   6 -0.00 -0.00  1.00  1.00  0.00 -0.00  0.00  1.00  0.00  0.00  0.00  0.00
+   6   5 -0.00  1.00 -0.00  0.00 -0.00  1.00  1.00  0.00  0.00  0.00  0.00  0.00
+   7   8  1.00  0.00 -0.00 -0.00 -0.00  1.00 -1.00 -1.00 -1.00  0.00  0.00  0.00
+   8   7  1.00  0.00  0.00 -1.00 -1.00 -1.00 -0.00  1.00 -0.00  0.00  0.00  0.00
+   9  10 -1.00 -1.00 -1.00  0.00  1.00  0.00  1.00  0.00 -0.00  0.00  0.00  0.00
+  10   9  0.00 -0.00  1.00 -0.00  1.00 -0.00 -1.00 -1.00 -1.00  0.00  0.00  0.00
+  11  12  0.00  1.00  0.00 -1.00 -1.00 -1.00 -0.00 -0.00  1.00  0.00  0.00  0.00
+  12  11 -1.00 -1.00 -1.00  1.00  0.00  0.00  0.00 -0.00  1.00  0.00  0.00  0.00
+  13  13  0.00 -1.00  0.00 -1.00  0.00 -0.00 -0.00 -0.00 -1.00  0.00  0.00  0.00
+  14  14 -1.00  0.00 -0.00  0.00 -1.00  0.00  1.00  1.00  1.00  0.00  0.00  0.00
+  15  16 -0.00 -0.00 -1.00  1.00  1.00  1.00  0.00 -1.00  0.00  0.00  0.00  0.00
+  16  15  1.00  1.00  1.00 -0.00 -0.00 -1.00 -1.00  0.00 -0.00  0.00  0.00  0.00
+  17  17 -1.00  0.00  0.00  0.00 -0.00 -1.00 -0.00 -1.00 -0.00  0.00  0.00  0.00
+  18  18  0.00  0.00 -1.00 -0.00 -1.00  0.00 -1.00 -0.00 -0.00  0.00  0.00  0.00
+  19  21  0.00 -0.00 -1.00 -1.00  0.00  0.00  1.00  1.00  1.00  0.00  0.00  0.00
+  20  22  1.00  1.00  1.00 -1.00 -0.00 -0.00 -0.00 -1.00  0.00  0.00  0.00  0.00
+  21  19 -0.00 -1.00 -0.00  1.00  1.00  1.00 -1.00  0.00  0.00  0.00  0.00  0.00
+  22  20 -0.00 -1.00  0.00  0.00  0.00 -1.00  1.00  1.00  1.00  0.00  0.00  0.00
+  23  23  1.00  1.00  1.00 -0.00 -1.00 -0.00  0.00 -0.00 -1.00  0.00  0.00  0.00
+  24  24 -1.00 -0.00 -0.00  1.00  1.00  1.00  0.00  0.00 -1.00  0.00  0.00  0.00
+  25  25 -1.00  0.00  0.00  0.00 -1.00 -0.00 -0.00 -0.00 -1.00  0.00  0.00  0.00
+  26  26  0.00 -1.00 -0.00 -1.00  0.00  0.00  1.00  1.00  1.00  0.00  0.00  0.00
+  27  27  1.00  1.00  1.00 -0.00 -0.00 -1.00  0.00 -1.00 -0.00  0.00  0.00  0.00
+  28  28 -0.00 -0.00 -1.00  1.00  1.00  1.00 -1.00  0.00  0.00  0.00  0.00  0.00
+  29  30  0.00  0.00 -1.00 -1.00 -0.00  0.00 -0.00 -1.00 -0.00  0.00  0.00  0.00
+  30  29  0.00 -1.00  0.00 -0.00  0.00 -1.00 -1.00 -0.00 -0.00  0.00  0.00  0.00
+  31  32 -1.00 -0.00  0.00  0.00  0.00 -1.00  1.00  1.00  1.00  0.00  0.00  0.00
+  32  31 -1.00 -0.00 -0.00  1.00  1.00  1.00  0.00 -1.00  0.00  0.00  0.00  0.00
+  33  34  1.00  1.00  1.00 -0.00 -1.00 -0.00 -1.00 -0.00  0.00  0.00  0.00  0.00
+  34  33 -0.00  0.00 -1.00  0.00 -1.00  0.00  1.00  1.00  1.00  0.00  0.00  0.00
+  35  36 -0.00 -1.00 -0.00  1.00  1.00  1.00  0.00  0.00 -1.00  0.00  0.00  0.00
+  36  35  1.00  1.00  1.00 -1.00 -0.00 -0.00 -0.00  0.00 -1.00  0.00  0.00  0.00
+  37  37 -0.00  1.00 -0.00  1.00 -0.00  0.00  0.00  0.00  1.00  0.00  0.00  0.00
+  38  38  1.00 -0.00  0.00 -0.00  1.00 -0.00 -1.00 -1.00 -1.00  0.00  0.00  0.00
+  39  40  0.00  0.00  1.00 -1.00 -1.00 -1.00 -0.00  1.00 -0.00  0.00  0.00  0.00
+  40  39 -1.00 -1.00 -1.00  0.00  0.00  1.00  1.00 -0.00  0.00  0.00  0.00  0.00
+  41  41  1.00 -0.00 -0.00 -0.00  0.00  1.00  0.00  1.00  0.00  0.00  0.00  0.00
+  42  42 -0.00 -0.00  1.00  0.00  1.00 -0.00  1.00  0.00  0.00  0.00  0.00  0.00
+  43  45 -0.00  0.00  1.00  1.00 -0.00 -0.00 -1.00 -1.00 -1.00  0.00  0.00  0.00
+  44  46 -1.00 -1.00 -1.00  1.00  0.00  0.00  0.00  1.00 -0.00  0.00  0.00  0.00
+  45  43  0.00  1.00  0.00 -1.00 -1.00 -1.00  1.00 -0.00 -0.00  0.00  0.00  0.00
+  46  44  0.00  1.00 -0.00 -0.00 -0.00  1.00 -1.00 -1.00 -1.00  0.00  0.00  0.00
+  47  47 -1.00 -1.00 -1.00  0.00  1.00  0.00 -0.00  0.00  1.00  0.00  0.00  0.00
+  48  48  1.00  0.00  0.00 -1.00 -1.00 -1.00 -0.00 -0.00  1.00  0.00  0.00  0.00
+
+ DIRECT LATTICE VECTORS CARTESIAN COMPONENTS (ANGSTROM)
+          X                    Y                    Z
+   0.000000000000E+00   0.209700000000E+01   0.209700000000E+01
+   0.209700000000E+01   0.000000000000E+00   0.209700000000E+01
+   0.209700000000E+01   0.209700000000E+01   0.000000000000E+00
+
+
+ CARTESIAN COORDINATES - PRIMITIVE CELL
+ *******************************************************************************
+ *      ATOM          X(ANGSTROM)         Y(ANGSTROM)         Z(ANGSTROM)
+ *******************************************************************************
+    1    12 MG    0.000000000000E+00  0.000000000000E+00  0.000000000000E+00
+    2     8 O     2.097000000000E+00  2.097000000000E+00  2.097000000000E+00
+
+ *******************************************************************************
+ STARTING BASIS SET HANDLING 
+ *******************************************************************************
+
+ Loading internal basis set: POB-TZVP-REV2       
+
+ Please cite in your publication:
+ D. Vilela Oliveira, M. F. Peintinger, J. Laun, and T. Bredow, J. Comput. Chem., 40 (2019)                                                                                                                                                                       
+ J. Laun, and T. Bredow, J. Comput. Chem., 42 (2021)                                                                                                                                                                                                             
+ J. Laun, and T. Bredow, J. Comput. Chem., 43 (2022)                                                                                                                                                                                                             
+
+ *******************************************************************************
+ LOCAL ATOMIC FUNCTIONS BASIS SET
+ *******************************************************************************
+   ATOM   X(AU)   Y(AU)   Z(AU)  N. TYPE  EXPONENT  S COEF   P COEF   D/F/G COEF
+ *******************************************************************************
+   1 MG   0.000   0.000   0.000
+                                  1 S  
+                                         3.144E+04 6.091E-04 0.000E+00 0.000E+00
+                                         4.716E+03 4.707E-03 0.000E+00 0.000E+00
+                                         1.073E+03 2.414E-02 0.000E+00 0.000E+00
+                                         3.036E+02 9.363E-02 0.000E+00 0.000E+00
+                                         9.863E+01 2.665E-01 0.000E+00 0.000E+00
+                                         3.494E+01 4.789E-01 0.000E+00 0.000E+00
+                                         1.286E+01 3.370E-01 0.000E+00 0.000E+00
+                                  2 S  
+                                         6.488E+01 1.918E-02 0.000E+00 0.000E+00
+                                         1.973E+01 9.091E-02 0.000E+00 0.000E+00
+                                         2.895E+00-3.956E-01 0.000E+00 0.000E+00
+                                  3 S  
+                                         1.196E+00 1.683E+00 0.000E+00 0.000E+00
+                                         5.433E-01 5.214E-01 0.000E+00 0.000E+00
+                                  4 S  
+                                         8.347E-01 1.000E+00 0.000E+00 0.000E+00
+                                  5 S  
+                                         1.451E-01 1.000E+00 0.000E+00 0.000E+00
+                           6-     8 P  
+                                         1.799E+02 0.000E+00 5.380E-03 0.000E+00
+                                         4.212E+01 0.000E+00 3.932E-02 0.000E+00
+                                         1.312E+01 0.000E+00 1.574E-01 0.000E+00
+                                         4.626E+00 0.000E+00 3.592E-01 0.000E+00
+                                         1.670E+00 0.000E+00 4.553E-01 0.000E+00
+                           9-    11 P  
+                                         5.663E-01 0.000E+00 1.000E+00 0.000E+00
+                          12-    14 P  
+                                         1.881E-01 0.000E+00 1.000E+00 0.000E+00
+                          15-    19 D  
+                                         2.936E-01 0.000E+00 0.000E+00 1.000E+00
+   2 O    3.963   3.963   3.963
+                                 20 S  
+                                         2.703E+04 2.173E-04 0.000E+00 0.000E+00
+                                         4.052E+03 1.684E-03 0.000E+00 0.000E+00
+                                         9.223E+02 8.740E-03 0.000E+00 0.000E+00
+                                         2.612E+02 3.524E-02 0.000E+00 0.000E+00
+                                         8.535E+01 1.115E-01 0.000E+00 0.000E+00
+                                         3.104E+01 2.559E-01 0.000E+00 0.000E+00
+                                 21 S  
+                                         1.226E+01 3.977E-01 0.000E+00 0.000E+00
+                                         4.999E+00 2.463E-01 0.000E+00 0.000E+00
+                                 22 S  
+                                         1.099E+00 1.000E+00 0.000E+00 0.000E+00
+                                 23 S  
+                                         3.566E-01 1.000E+00 0.000E+00 0.000E+00
+                          24-    26 P  
+                                         6.327E+01 0.000E+00 6.069E-03 0.000E+00
+                                         1.463E+01 0.000E+00 4.191E-02 0.000E+00
+                                         4.450E+00 0.000E+00 1.615E-01 0.000E+00
+                                         1.528E+00 0.000E+00 3.571E-01 0.000E+00
+                          27-    29 P  
+                                         5.490E-01 0.000E+00 1.000E+00 0.000E+00
+                          30-    32 P  
+                                         1.859E-01 0.000E+00 1.000E+00 0.000E+00
+                          33-    37 D  
+                                         4.535E-01 0.000E+00 0.000E+00 1.000E+00
+
+ *******************************************************************************
+ FINISHED BASIS SET HANDLING 
+ *******************************************************************************
+
+ INFORMATION **** SET_MPP **** PCRYSTAL CALCULATION
+ INFORMATION **** READM2 **** NEW DEFAULT: FOCK/KS MATRIX MIXING SET TO 30 %
+ INFORMATION **** READM2 **** NEW DEFAULT: FULL DIRECT SCF MODE
+ INFORMATION **** READM2 **** NEW DEFAULT: COULOMB BIPOLAR BUFFER SET TO 32 Mb
+ INFORMATION **** READM2 **** NEW DEFAULT: EXCHANGE BIPOLAR BUFFER SET TO 32 Mb
+
+ *******************************************************************************
+ NEW DEFAULT: DFT INTEGRATION GRID INCREASED TO XLGRID
+ NEW DEFAULT: DIIS ACCELERATOR ACTIVE
+ USE KEYWORD NODIIS TO TURN IT OFF
+ *******************************************************************************
+
+ *******************************************************************************
+ N. OF ATOMS PER CELL         2  COULOMB OVERLAP TOL         (T1) 10**   -6
+ NUMBER OF SHELLS            17  COULOMB PENETRATION TOL     (T2) 10**   -6
+ NUMBER OF AO                37  EXCHANGE OVERLAP TOL        (T3) 10**   20
+ N. OF ELECTRONS PER CELL    20  EXCHANGE PSEUDO OVP (F(G))  (T4) 10**   20
+ CORE ELECTRONS PER CELL     12  EXCHANGE PSEUDO OVP (P(G))  (T5) 10**   20
+ N. OF SYMMETRY OPERATORS    48  POLE ORDER IN MONO ZONE                  4
+ *******************************************************************************
+ TYPE OF CALCULATION :  RESTRICTED CLOSED SHELL
+ KOHN-SHAM HAMILTONIAN
+
+ (EXCHANGE)[CORRELATION] FUNCTIONAL:(PERDEW-BURKE-ERNZERHOF)[PERDEW-BURKE-ERNZERHOF]
+
+
+ CAPPA:IS1  8;IS2  8;IS3  8; K PTS MONK NET  29; SYMMOPS:K SPACE  48;G SPACE  48
+
+ *******************************************************************************
+ MAX NUMBER OF SCF CYCLES      50  CONVERGENCE ON DELTAP        10**-16
+ WEIGHT OF F(I) IN F(I+1)      30% CONVERGENCE ON ENERGY        10**-10
+ SHRINK. FACT.(MONKH.)    8  8  8  NUMBER OF K POINTS IN THE IBZ     29
+ SHRINKING FACTOR(GILAT NET)    8  NUMBER OF K POINTS(GILAT NET)     29
+ *******************************************************************************
+ *** K POINTS COORDINATES (OBLIQUE COORDINATES IN UNITS OF IS =  8)
+   1-R(  0  0  0)   2-C(  1  0  0)   3-C(  2  0  0)   4-C(  3  0  0)
+   5-R(  4  0  0)   6-C(  1  1  0)   7-C(  2  1  0)   8-C(  3  1  0)
+   9-C(  4  1  0)  10-C(  5  1  0)  11-C(  6  1  0)  12-C(  7  1  0)
+  13-C(  2  2  0)  14-C(  3  2  0)  15-C(  4  2  0)  16-C(  5  2  0)
+  17-C(  6  2  0)  18-C(  3  3  0)  19-C(  4  3  0)  20-C(  5  3  0)
+  21-R(  4  4  0)  22-C(  3  2  1)  23-C(  4  2  1)  24-C(  5  2  1)
+  25-C(  4  3  1)  26-C(  5  3  1)  27-C(  6  3  1)  28-C(  5  4  1)
+  29-C(  6  4  2)
+
+ DIRECT LATTICE VECTORS COMPON. (A.U.)     RECIP. LATTICE VECTORS COMPON. (A.U.) 
+        X            Y            Z              X            Y            Z
+    0.0000000    3.9627557    3.9627557     -0.7927798    0.7927798    0.7927798
+    3.9627557    0.0000000    3.9627557      0.7927798   -0.7927798    0.7927798
+    3.9627557    3.9627557    0.0000000      0.7927798    0.7927798   -0.7927798
+
+ DISK SPACE FOR EIGENVECTORS (FTN 10)       75295 REALS
+
+ SYMMETRY ADAPTION OF THE BLOCH FUNCTIONS ENABLED
+ TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT gordsh1     TELAPSE        0.68 TCPU        0.13
+
+ MATRIX SIZE: P(G)   26235, F(G)   13473, P(G) IRR    1684, F(G) IRR    1684
+ MAX G-VECTOR INDEX FOR 1- AND 2-ELECTRON INTEGRALS 219
+
+ TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT INPUT       TELAPSE        0.68 TCPU        0.13
+
+ NEIGHBORS OF THE NON-EQUIVALENT ATOMS
+
+ N = NUMBER OF NEIGHBORS AT DISTANCE R
+    ATOM  N     R/ANG      R/AU   NEIGHBORS (ATOM LABELS AND CELL INDICES)
+   1 MG   6     2.0970     3.9628    2 O   -1 0 0    2 O    0-1 0    2 O    0 0-1
+                                     2 O   -1-1 0    2 O   -1 0-1    2 O    0-1-1
+   1 MG  12     2.9656     5.6042    1 MG  -1 0 0    1 MG   1 0 0    1 MG  -1 0 1
+                                     1 MG   1 0-1    1 MG  -1 1 0    1 MG   1-1 0
+                                     1 MG   0-1 0    1 MG   0 1 0    1 MG   0-1 1
+                                     1 MG   0 1-1    1 MG   0 0-1    1 MG   0 0 1
+   1 MG   8     3.6321     6.8637    2 O    0 0 0    2 O   -1-1 1    2 O   -1 1-1
+                                     2 O    1-1-1    2 O   -2 0 0    2 O    0-2 0
+                                     2 O    0 0-2    2 O   -1-1-1
+   1 MG   6     4.1940     7.9255    1 MG  -1-1 1    1 MG   1 1-1    1 MG  -1 1-1
+                                     1 MG   1-1 1    1 MG  -1 1 1    1 MG   1-1-1
+   1 MG  24     4.6890     8.8610    2 O    1 0-1    2 O   -1 0 1    2 O    1-1 0
+                                     2 O   -1 1 0    2 O    0 1-1    2 O    0-1 1
+                                     2 O   -2 0 1    2 O   -2 1 0    2 O    1 0-2
+                                     2 O    1-2 0    2 O    0-2 1    2 O    0 1-2
+                                     2 O   -2-1 1    2 O   -2 1-1    2 O   -1-2 1
+                                     2 O   -1 1-2    2 O    1-1-2    2 O    1-2-1
+                                     2 O   -2-1 0    2 O   -2 0-1    2 O   -1-2 0
+                                     2 O   -1 0-2    2 O    0-2-1    2 O    0-1-2
+   1 MG  24     5.1366     9.7067    1 MG  -2 0 1    1 MG   2 0-1    1 MG  -2 1 0
+                                     1 MG   2-1 0    1 MG  -2 1 1    1 MG   2-1-1
+                                     1 MG  -1-1 0    1 MG   1 1 0    1 MG  -1-1 2
+                                     1 MG   1 1-2    1 MG  -1 0-1    1 MG   1 0 1
+                                     1 MG  -1 0 2    1 MG   1 0-2    1 MG  -1 2-1
+                                     1 MG   1-2 1    1 MG  -1 2 0    1 MG   1-2 0
+                                     1 MG   0-2 1    1 MG   0 2-1    1 MG   0-1-1
+                                     1 MG   0 1 1    1 MG   0-1 2    1 MG   0 1-2
+
+   2 O    6     2.0970     3.9628    1 MG   1 0 0    1 MG   0 1 0    1 MG   0 0 1
+                                     1 MG   1 1 0    1 MG   1 0 1    1 MG   0 1 1
+   2 O   12     2.9656     5.6042    2 O   -1 0 0    2 O    1 0 0    2 O   -1 0 1
+                                     2 O    1 0-1    2 O   -1 1 0    2 O    1-1 0
+                                     2 O    0-1 0    2 O    0 1 0    2 O    0-1 1
+                                     2 O    0 1-1    2 O    0 0-1    2 O    0 0 1
+   2 O    8     3.6321     6.8637    1 MG   0 0 0    1 MG   1 1-1    1 MG   1-1 1
+                                     1 MG  -1 1 1    1 MG   2 0 0    1 MG   0 2 0
+                                     1 MG   0 0 2    1 MG   1 1 1
+   2 O    6     4.1940     7.9255    2 O   -1-1 1    2 O    1 1-1    2 O   -1 1-1
+                                     2 O    1-1 1    2 O   -1 1 1    2 O    1-1-1
+   2 O   24     4.6890     8.8610    1 MG  -1 0 1    1 MG   1 0-1    1 MG  -1 1 0
+                                     1 MG   1-1 0    1 MG   0-1 1    1 MG   0 1-1
+                                     1 MG   2 0-1    1 MG   2-1 0    1 MG  -1 0 2
+                                     1 MG  -1 2 0    1 MG   0 2-1    1 MG   0-1 2
+                                     1 MG   2 1-1    1 MG   2-1 1    1 MG   1 2-1
+                                     1 MG   1-1 2    1 MG  -1 1 2    1 MG  -1 2 1
+                                     1 MG   2 1 0    1 MG   2 0 1    1 MG   1 2 0
+                                     1 MG   1 0 2    1 MG   0 2 1    1 MG   0 1 2
+   2 O   24     5.1366     9.7067    2 O   -2 0 1    2 O    2 0-1    2 O   -2 1 0
+                                     2 O    2-1 0    2 O   -2 1 1    2 O    2-1-1
+                                     2 O   -1-1 0    2 O    1 1 0    2 O   -1-1 2
+                                     2 O    1 1-2    2 O   -1 0-1    2 O    1 0 1
+                                     2 O   -1 0 2    2 O    1 0-2    2 O   -1 2-1
+                                     2 O    1-2 1    2 O   -1 2 0    2 O    1-2 0
+                                     2 O    0-2 1    2 O    0 2-1    2 O    0-1-1
+                                     2 O    0 1 1    2 O    0-1 2    2 O    0 1-2
+
+
+ THERE ARE NO SYMMETRY ALLOWED DIRECTIONS
+ TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT SYMM        TELAPSE        0.69 TCPU        0.13
+ TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT INT_SCREEN  TELAPSE        0.69 TCPU        0.13
+
+ *******************************************************************************
+ *                                                                             *
+ *                                                                             *
+ *         FFFFF  RRRR   EEEE   QQQ   U   U  EEEE  N   N   CCC  Y   Y          *
+ *         F      R   R  E     Q   Q  U   U  E     NN  N  C      Y Y           *
+ *         FFF    RRRR   EEEE  Q   Q  U   U  EEEE  N N N  C       Y            *
+ *         F      R   R  E     Q  QQ  U   U  E     N  NN  C       Y            *
+ *         F      R   R  EEEE   QQ Q   UUU   EEEE  N   N   CCC    Y            *
+ *                                                                             *
+ *                                                                             *
+ * CALCULATION OF PHONON FREQUENCIES AT THE GAMMA POINT.                       *
+ *                                                                             *
+ * SYMMETRY IS EXPLOITED TO BUILD THE TOTAL HESSIAN MATRIX.                    *
+ * (F. PASCALE PHD THESIS TURIN-PARIS 2002)                                    *
+ *                                                                             *
+ *******************************************************************************
+
+
+ * INTENSITIES COMPUTED VIA THE BERRY PHASE APPROACH                           *
+ *                                                                             *
+ * REFERENCES TO BE QUOTED WHEN USING THIS MODULE:                             *
+ *                                                                             *
+ * F. Pascale, C.M. Zicovich-Wilson, F. Lopez, B. Civalleri                    *
+ * R. Orlando, R. Dovesi                                                       *
+ * The calculation of the vibration frequencies of crystalline                 *
+ * compounds and its implementation in the CRYSTAL code                        *
+ * J. Comput. Chem. 25 (2004) 888-897                                          *
+ *                                                                             *
+ * C.M. Zicovich-Wilson, F. Pascale, C. Roetti, V.R. Saunders,                 *
+ * R. Orlando, R. Dovesi                                                       *
+ * The calculation of the vibration frequencies of alpha-quartz:               *
+ * the effect of hamiltonian and basis set                                     *
+ * J. Comput. Chem. 25 (2004) 1873-1881                                        *
+ *******************************************************************************
+
+
+
+ ATOMS ISOTOPIC MASS (AMU) FOR FREQUENCY CALCULATION 
+
+    1 MG     23.9850    2 O      15.9949
+
+ INFORMATION CONCERNING THE SCF+GRADIENT CALCULATIONS REQUIRED FOR
+ GENERATING FREQUENCIES. IN PRINCIPLE 3N+1 SCF + GRADIENT
+ CALCULATIONS  ARE REQUIRED;
+ FOR EACH OF THEM THE REMAINING POINT SYMMETRY IS INDICATED.
+ POINT SYMMETRY PERMITS TO GENERATE GRADIENTS FOR DISPLACEMENT B 
+ STARTING FROM THE GRADIENT GENERATED BY DISPLACEMENT A.
+
+   N   LABEL SYMBOL DISPLACEMENT     SYM. 
+
+   1     EQUILIBRIUM GEOMETRY           48
+
+   2      1   MG           DX        GENERATED BY TRANSLATIONAL INVARIANCE
+   3      1   MG           DY        GENERATED BY TRANSLATIONAL INVARIANCE
+   4      1   MG           DZ        GENERATED BY TRANSLATIONAL INVARIANCE
+   5      2   O            DX           8
+   6      2   O            DY        GENERATED FROM LINE X WITH OP   6
+   7      2   O            DZ        GENERATED FROM LINE X WITH OP   5
+ USE OF RESIDUAL SYMMETRY AFTER DISPLACEMENT
+
+ NUMERICAL GRADIENT COMPUTED WITH A SINGLE DISPLACEMENT (+DX) FOR EACH
+ CARTESIAN COORDINATE WITH RESPECT TO THE EQUILIBRIUM CONFIGURATION
+ DX=  0.003 ANGSTROM
+ NUMBER OF IRREDUCIBLE ATOMS                     2
+ NUMBER OF SCF+GRADIENT CALCULATIONS             2
+
+  ATOM  SYMOP  ORDER
+    1     48      6
+    2     48      6
+
+ ATOM  : IRREDUCIBLE ATOM
+ SYMOP : NUMBER OF SYMMETRY OPERATORS THAT DOESN'T MOVE THE IRREDUCIBLE ATOM
+ ORDER : MAXIMUM ORDER AMONG THE OPERATORS OF THE IRREDUCIBLE ATOM
+
+ *******************************************************************************
+
+
+ GCALCO - MAX INDICES DIRECT LATTICE VECTOR    14    14    14
+ NO.OF VECTORS CREATED 6999 STARS  105 RMAX    59.30910 BOHR
+
+ CAPPA:IS1  8;IS2  8;IS3  8; K PTS MONK NET  29; SYMMOPS:K SPACE  48;G SPACE  48
+
+ TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT gordsh1     TELAPSE        0.73 TCPU        0.14
+
+ MATRIX SIZE: P(G)   26235, F(G)   13473, P(G) IRR    1684, F(G) IRR    1684
+ MAX G-VECTOR INDEX FOR 1- AND 2-ELECTRON INTEGRALS 219
+
+ TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT INPUT       TELAPSE        0.73 TCPU        0.14
+
+ THERE ARE NO SYMMETRY ALLOWED DIRECTIONS
+ TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT SYMM        TELAPSE        0.73 TCPU        0.14
+ TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT INT_SCREEN  TELAPSE        0.74 TCPU        0.14
+
+         THE FIRST POINT IS RESTORED FROM THE FREQINFO.DAT
+
+
+ RESTART FROM  AN INCOMPLETE HESSIAN MATRIX
+
+
+ HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH
+                   FORCE CONSTANT MATRIX - NUMERICAL ESTIMATE
+ HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH
+ MAX ABS(DGRAD): MAXIMUM ABSOLUTE GRADIENT DIFFERENCE WITH RESPECT TO
+                 THE CENTRAL POINT
+ DE:             ENERGY DIFFERENCE WITH RESPECT TO THE CENTRAL POINT
+                 (DE IS EXPECTED TO BE POSITIVE FOR ALL DISPLACEMENTS)
+
+   ATOM      MAX ABS(DGRAD)       TOTAL ENERGY (AU)  N.CYC      DE       SYM
+    CENTRAL POINT             -2.753176157925E+02     0     0.0000E+00    48
+    2 O  DX                   RESTORED FROM A PREV. HESS. MATRIX
+    2 O  DY                   GENERATED FROM A PREVIOUS LINE
+    2 O  DZ                   GENERATED FROM A PREVIOUS LINE
+
+ GCALCO - MAX INDICES DIRECT LATTICE VECTOR    14    14    14
+ NO.OF VECTORS CREATED 6999 STARS  105 RMAX    59.30910 BOHR
+
+ CAPPA:IS1  8;IS2  8;IS3  8; K PTS MONK NET  29; SYMMOPS:K SPACE  48;G SPACE  48
+
+ TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT gordsh1     TELAPSE        0.74 TCPU        0.15
+
+ MATRIX SIZE: P(G)   26235, F(G)   13473, P(G) IRR    1684, F(G) IRR    1684
+ MAX G-VECTOR INDEX FOR 1- AND 2-ELECTRON INTEGRALS 219
+
+ TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT INPUT       TELAPSE        0.74 TCPU        0.15
+
+ THERE ARE NO SYMMETRY ALLOWED DIRECTIONS
+ TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT SYMM        TELAPSE        0.74 TCPU        0.15
+ TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT INT_SCREEN  TELAPSE        0.75 TCPU        0.15
+
+ +++ SYMMETRY ADAPTION OF VIBRATIONAL MODES +++
+
+ SYMMETRY INFORMATION:
+ K-LITTLE GROUP: CLASS TABLE, CHARACTER TABLE.
+ IRREP-(DIMENSION, NO. IRREDUCIBLE SETS)
+ [WARNINGS: (1) ONLY ACTIVE IRREPS ARE GENERATED AND LISTED.
+            (2) ONLY RELEVANT CLASSES ARE CONSIDERED IN THE CHARACTER TABLE
+            (3) SYMBOLS MAY NOT FULLY COINCIDE WITH THOSE FROM TEXT BOOKS.]
+
+ (P, D, RP, RD, STAND FOR PAIRING, DOUBLING, REAL PAIRING AND REAL DOUBLING 
+ OF THE IRREPS (SEE MANUAL))
+
+ CLASS  | GROUP OPERATORS (SEE SYMMOPS KEYWORD)
+ --------------------------------------------------------------------
+ C2     |   2;   3;   4;
+ C3     |   5;  11;   7;   9;   6;  12;  10;   8;
+ C2'    |  13;  14;  17;  18;  23;  24;
+ C4     |  15;  16;  19;  20;  21;  22;
+ I      |  25;
+ SGH    |  26;  27;  28;
+ S6     |  29;  35;  31;  33;  30;  36;  34;  32;
+ SGD    |  37;  38;  41;  42;  47;  48;
+ S4     |  39;  40;  43;  44;  45;  46;
+
+ IRREP/CLA      E     C2     C3    C2'     C4      I    SGH     S6    SGD     S4
+ -------------------------------------------------------------------------------
+  MULTIP |      1      3      8      6      6      1      3      8      6      6
+ -------------------------------------------------------------------------------
+    Fu   |   3.00  -1.00   0.00  -1.00   1.00  -3.00   1.00   0.00   1.00  -1.00
+
+
+ Fu -(3,   2);
+
+ HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH
+ EIGENVALUES (EIGV) OF THE MASS WEIGHTED HESSIAN MATRIX AND HARMONIC TRANSVERSE
+ OPTICAL (TO) FREQUENCIES. IRREP LABELS REFER TO SYMMETRY REPRESENTATION
+ ANALYSIS; A AND I INDICATE WHETHER THE MODE IS ACTIVE OR INACTIVE,
+ RESPECTIVELY, FOR IR AND RAMAN; INTEGRATED IR INTENSITIES IN BRACKETS.
+
+ CONVERSION FACTORS FOR FREQUENCIES:
+      1 CM**(-1) =   0.4556335E-05 HARTREE
+      1 THZ      =   0.3335641E+02 CM**(-1)
+
+ HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH
+
+    MODES         EIGV          FREQUENCIES     IRREP  IR   INTENS    RAMAN
+             (HARTREE**2)   (CM**-1)     (THZ)             (KM/MOL)
+    1-   3    0.0000E+00      0.0000    0.0000  (Fu )   A (     0.00)   I
+    4-   6    0.3838E-05    429.9521   12.8896  (Fu )   A (     0.00)   I
+
+ NORMAL MODES NORMALIZED TO CLASSICAL AMPLITUDES (IN BOHR)
+
+ FREQ(CM**-1)      0.00      0.00      0.00    429.95    429.95    429.95
+
+ AT.   1 MG X     0.1582    0.0000    0.0000    0.0000   -0.0683    0.0000
+            Y     0.0000    0.1582    0.0000   -0.0683    0.0000    0.0000
+            Z     0.0000    0.0000    0.1582    0.0000    0.0000   -0.0683
+ AT.   2 O  X     0.1582    0.0000    0.0000    0.0000    0.1025    0.0000
+            Y     0.0000    0.1582    0.0000    0.1025    0.0000    0.0000
+            Z     0.0000    0.0000    0.1582    0.0000    0.0000    0.1025
+
+ *******************************************************************************
+
+ VIBRATIONAL TEMPERATURES (K) [MODE NUMBER;IRREP]
+
+ TO MODES
+   618.6 [   4;Fu ]   618.6 [   5;Fu ]   618.6 [   6;Fu ]
+
+ *******************************************************************************
+
+ HARMONIC VIBRATIONAL CONTRIBUTIONS TO THERMODYNAMIC FUNCTIONS AT GIVEN
+ TEMPERATURE AND PRESSURE:
+
+ (EL = ELECTRONIC ENERGY
+  E0 = ZERO-POINT ENERGY
+  ET = THERMAL CONTRIBUTION TO THE VIBRATIONAL ENERGY
+  PV = PRESSURE * VOLUME
+  TS = TEMPERATURE * ENTROPY)
+
+                          AU/CELL             EV/CELL                 KJ/MOL
+ EL            :    -275.317615792520   -7491.773200104156     -722846.29839574
+ E0            :       0.002938509052       0.079960896443           7.71505443
+
+
+ *******************************************************************************
+
+ THERMODYNAMIC FUNCTIONS WITH VIBRATIONAL CONTRIBUTIONS
+
+ AT (T =  298.15 K, P =   0.10132500E+00 MPA):
+
+                          AU/CELL             EV/CELL                 KJ/MOL
+ ET            :       0.000844031774       0.022967272191           2.21600511
+ PV            :       0.000000428628       0.000011663571           0.00112536
+ TS            :       0.001224146503       0.033310719827           3.21399619
+ ET+PV-TS      :      -0.000379686101      -0.010331784064          -0.99686572
+ EL+E0+ET+PV-TS:    -275.315056969569   -7491.703570991776     -722839.58020703
+
+ OTHER THERMODYNAMIC FUNCTIONS:
+
+                      mHARTREE/(CELL*K)     mEV/(CELL*K)              J/(MOL*K)
+ ENTROPY       :       0.004105807489       0.111724701750          10.77979604
+ HEAT CAPACITY :       0.006717107563       0.182781789225          17.63576342
+
+ *******************************************************************************
+
+
+                              --------------------
+                              -     LOCMODES     -
+                              --------------------
+
+                              MODULE DEVELOPED BY:
+                          F. BODO, E. KRAKA, A. ERBA
+
+                   SUGGESTED REFERENCES IF YOU USE THIS MODULE:
+              1) E. Kraka, W. Zou, Y. Tao, WIREs: Comput. Mol. Sci.,
+                              e1480-1-e1480-34, 2020
+            2) F. Bodo, A. Erba, E. Kraka, R. T. Moura Jr, J. Comput.
+                            Chem., 45, 1130-1142, 2024
+                   3) F. Bodo, E. Kraka, A. Erba, Phys. Rev. B,
+                                 113, 024107, 2026
+
+ SYMMETRY IRREDUCIBLE INTERNAL COORDINATES
+
+ ATOMIC RADII (ANG) USED FOR BOND CAPTURE:
+
+                            ELEMENT  RADIUS
+                              MG     0.790
+                              O      1.320
+
+ INTERNAL COORDINATES FOR LOCMODES
+
+ N OF INTERNAL COORDINATES:             53
+ N OF ALLOWED DEGREES OF FREEDOM:        6 (ATOMIC DISPL + ELASTIC DISTORTIONS)
+
+ BOND LENGTHS (L), ANGLES (A) AND DIHEDRALS (D), THEIR VALUES (IN ANGS
+ AND DEGREES), AND MULTIPLICITIES.
+
+ ===============================================================================
+ NUM,  ATOM LABELS AND CELL INDICES OF THE POINTS                VALUE  MUL
+ -------------------------------------------------------------------------------
+     (L)
+    1   2 O    1 MG ( 1 0 0)                                     2.0970   1
+    2   2 O    1 MG ( 0 1 0)                                     2.0970   1
+    3   2 O    1 MG ( 0 0 1)                                     2.0970   1
+    4   2 O    1 MG ( 1 1 0)                                     2.0970   1
+    5   2 O    1 MG ( 1 0 1)                                     2.0970   1
+    6   2 O    1 MG ( 0 1 1)                                     2.0970   1
+     (A)
+    7   1 MG   2 O  (-1 0 0)   1 MG (-1 1 0)                    90.0000   1
+    8   1 MG   2 O  (-1 0 0)   1 MG (-1 0 1)                    90.0000   1
+    9   1 MG   2 O  (-1 0 0)   1 MG ( 0 1 0)                    90.0000   1
+   10   1 MG   2 O  (-1 0 0)   1 MG ( 0 0 1)                    90.0000   1
+   11   1 MG   2 O  (-1 0-1)   1 MG (-1 1 0)                    90.0000   1
+   12   1 MG   2 O  ( 0-1 0)   1 MG ( 0-1 1)                    90.0000   1
+   13   1 MG   2 O  ( 0-1 0)   1 MG ( 1 0 0)                    90.0000   1
+   14   1 MG   2 O  (-1-1 0)   1 MG (-1 0 1)                    90.0000   1
+   15   1 MG   2 O  ( 0-1 0)   1 MG ( 0 0 1)                    90.0000   1
+   16   1 MG   2 O  (-1-1 0)   1 MG ( 0-1 1)                    90.0000   1
+   17   1 MG   2 O  ( 0 0-1)   1 MG ( 1 0 0)                    90.0000   1
+   18   1 MG   2 O  ( 0 0-1)   1 MG ( 0 1 0)                    90.0000   1
+   19   1 MG   2 O  ( 0 0-1)   1 MG ( 1 1-1)                   180.0000   1
+   20   1 MG   2 O  ( 0 0-1)   1 MG ( 1 1-1)                  -180.0000   1
+   21   1 MG   2 O  ( 0-1 0)   1 MG ( 1-1 1)                  -180.0000   1
+   22   1 MG   2 O  ( 0-1 0)   1 MG ( 1-1 1)                   180.0000   1
+   23   1 MG   2 O  (-1 0 0)   1 MG (-1 1 1)                   180.0000   1
+   24   1 MG   2 O  (-1 0 0)   1 MG (-1 1 1)                  -180.0000   1
+     (D)
+   25   1 MG   2 O  (-1 0 0)   1 MG (-1 0 1)   1 MG (-1 1 0)   -90.0000   1
+   26   1 MG   2 O  (-1 0 0)   1 MG ( 0 1 0)   1 MG (-1 1 0)    90.0000   1
+   27   1 MG   2 O  (-1 0 0)   1 MG ( 0 1 0)   1 MG (-1 0 1)   125.2644   1
+   28   1 MG   2 O  (-1 0 0)   1 MG ( 0 0 1)   1 MG ( 0 1 0)    90.0000   1
+   29   1 MG   2 O  (-1 0 0)   1 MG ( 0 0 1)   1 MG (-1 0 1)   -90.0000   1
+   30   1 MG   2 O  (-1 0 0)   1 MG ( 0 0 1)   1 MG (-1 1 0)    54.7356   1
+   31   1 MG   2 O  (-1 0-1)   1 MG (-1 1 0)   1 MG ( 0 1-1)    90.0000   1
+   32   1 MG   2 O  (-1 0-1)   1 MG (-1 1 0)   1 MG (-1 1-1)   180.0000   1
+   33   1 MG   2 O  (-1 0-1)   1 MG (-1 1 0)   1 MG (-1 0 0)   -90.0000   1
+   34   1 MG   2 O  (-1 0-1)   1 MG (-1 1 0)   1 MG ( 0 0-1)    54.7356   1
+   35   1 MG   2 O  ( 0-1 0)   1 MG ( 1 0 0)   1 MG ( 0-1 1)    54.7356   1
+   36   1 MG   2 O  (-1-1 0)   1 MG (-1 0 1)   1 MG (-1 0 0)    90.0000   1
+   37   1 MG   2 O  (-1-1 0)   1 MG (-1 0 1)   1 MG (-1-1 1)   180.0000   1
+   38   1 MG   2 O  (-1-1 0)   1 MG (-1 0 1)   1 MG ( 0-1 0)   125.2644   1
+   39   1 MG   2 O  ( 0-1 0)   1 MG ( 0 0 1)   1 MG ( 0-1 1)    90.0000   1
+   40   1 MG   2 O  ( 0-1 0)   1 MG ( 0 0 1)   1 MG ( 1-1 0)   125.2644   1
+   41   1 MG   2 O  (-1-1 0)   1 MG ( 0-1 1)   1 MG (-1-1 1)   180.0000   1
+   42   1 MG   2 O  (-1-1 0)   1 MG ( 0-1 1)   1 MG (-1 0 0)    54.7356   1
+   43   1 MG   2 O  ( 0 0-1)   1 MG ( 1 0 0)   1 MG ( 0 1-1)   125.2644   1
+   44   1 MG   2 O  ( 0 0-1)   1 MG ( 0 1 0)   1 MG ( 1 0-1)    54.7356   1
+   45   1 MG   2 O  (-1 0 0)   1 MG ( 0 1 0)   1 MG (-1 0 1)   143.0836   1
+   46   1 MG   2 O  (-1 0 0)   1 MG ( 0 0 1)   1 MG (-1 1 0)   104.8497   1
+   47   1 MG   2 O  (-1 0-1)   1 MG (-1 1 0)   1 MG ( 0 0-1)   104.8497   1
+   48   1 MG   2 O  ( 0-1 0)   1 MG ( 1 0 0)   1 MG ( 0-1 1)   122.9037   1
+   49   1 MG   2 O  (-1-1 0)   1 MG (-1 0 1)   1 MG ( 0-1 0)   143.0836   1
+   50   1 MG   2 O  ( 0-1 0)   1 MG ( 0 0 1)   1 MG ( 1-1 0)    75.1503   1
+   51   1 MG   2 O  (-1-1 0)   1 MG ( 0-1 1)   1 MG (-1 0 0)   122.9037   1
+   52   1 MG   2 O  ( 0 0-1)   1 MG ( 1 0 0)   1 MG ( 0 1-1)    57.0963   1
+   53   1 MG   2 O  ( 0 0-1)   1 MG ( 0 1 0)   1 MG ( 1 0-1)    36.9164   1
+ ===============================================================================
+
+
+ WILSON B-MATRIX CALCULATION
+ CONDITION NUMBER :  0.1146E+01
+
+
+ LIST OF INTERNAL COORDINATES USED IN FOR THE DECOMPOSITION WITH A COMPUTED 
+ ADIABATIC FORCE CONSTANT:
+
+ BOND LENGTHS (L), ANGLES (A), AND DIHEDRALS (D), THEIR VALUES (IN ANGSTROM 
+ AND DEGREE ), AND MULTIPLICITIES
+
+ N OF REMAINING INTERNAL COORDINATES AFTER SCREENING:   24
+
+
+ ===============================================================================
+ NUM,  ATOM LABELS AND CELL INDICES OF THE POINTS                VALUE  MUL
+ -------------------------------------------------------------------------------
+     (L)
+    1   2 O    1 MG ( 1 0 0)                                     2.0970   1
+    2   2 O    1 MG ( 0 1 0)                                     2.0970   1
+    3   2 O    1 MG ( 0 0 1)                                     2.0970   1
+    4   2 O    1 MG ( 1 1 0)                                     2.0970   1
+    5   2 O    1 MG ( 1 0 1)                                     2.0970   1
+    6   2 O    1 MG ( 0 1 1)                                     2.0970   1
+     (A)
+    7   1 MG   2 O  (-1 0 0)   1 MG (-1 1 0)                    90.0000   1
+    8   1 MG   2 O  (-1 0 0)   1 MG (-1 0 1)                    90.0000   1
+    9   1 MG   2 O  (-1 0 0)   1 MG ( 0 1 0)                    90.0000   1
+   10   1 MG   2 O  (-1 0 0)   1 MG ( 0 0 1)                    90.0000   1
+   11   1 MG   2 O  (-1 0-1)   1 MG (-1 1 0)                    90.0000   1
+   12   1 MG   2 O  ( 0-1 0)   1 MG ( 0-1 1)                    90.0000   1
+   13   1 MG   2 O  ( 0-1 0)   1 MG ( 1 0 0)                    90.0000   1
+   14   1 MG   2 O  (-1-1 0)   1 MG (-1 0 1)                    90.0000   1
+   15   1 MG   2 O  ( 0-1 0)   1 MG ( 0 0 1)                    90.0000   1
+   16   1 MG   2 O  (-1-1 0)   1 MG ( 0-1 1)                    90.0000   1
+   17   1 MG   2 O  ( 0 0-1)   1 MG ( 1 0 0)                    90.0000   1
+   18   1 MG   2 O  ( 0 0-1)   1 MG ( 0 1 0)                    90.0000   1
+   19   1 MG   2 O  ( 0 0-1)   1 MG ( 1 1-1)                   180.0000   1
+   20   1 MG   2 O  ( 0 0-1)   1 MG ( 1 1-1)                  -180.0000   1
+   21   1 MG   2 O  ( 0-1 0)   1 MG ( 1-1 1)                  -180.0000   1
+   22   1 MG   2 O  ( 0-1 0)   1 MG ( 1-1 1)                   180.0000   1
+   23   1 MG   2 O  (-1 0 0)   1 MG (-1 1 1)                   180.0000   1
+   24   1 MG   2 O  (-1 0 0)   1 MG (-1 1 1)                  -180.0000   1
+     (D)
+ ===============================================================================
+
+
+ TABLE OF THE ADIABATIC FORCE CONSTANTS FOR EACH INTERNAL COORDINATE USED
+ IN THE DECOMPOSITION:
+
+ K^A: LOCAL FORCE CONSTANT REPORTED IN MDYN/A
+ K^A(D): LOCAL FORCE CONSTANT REPORTED IN MDYN*A/RAD^2 (ANGLES ONLY)
+ M^A: LOCAL MASS REPORTED IN AMU (BONDS) AND AMU*A (ANGLES)
+ W^A: LOCAL FREQUENCY REPORTED IN CM^-1
+
+ =============================================
+ NUM       K^A     K^A(D)      M^A      W^A
+ ---------------------------------------------
+     (L)
+    1     1.045               9.596   429.952
+    2     1.045               9.596   429.952
+    3     1.045               9.596   429.952
+    4     1.045               9.596   429.952
+    5     1.045               9.596   429.952
+    6     1.045               9.596   429.952
+     (A)
+    7     0.523     2.298    75.343   429.952
+    8     0.523     2.298    75.343   429.952
+    9     0.523     2.298    75.343   429.952
+   10     0.523     2.298    75.343   429.952
+   11     0.523     2.298    75.343   429.952
+   12     0.523     2.298    75.343   429.952
+   13     0.523     2.298    75.343   429.952
+   14     0.523     2.298    75.343   429.952
+   15     0.523     2.298    75.343   429.952
+   16     0.523     2.298    75.343   429.952
+   17     0.523     2.298    75.343   429.952
+   18     0.523     2.298    75.343   429.952
+   19     0.174     0.766    25.114   429.952
+   20     0.244     1.074    35.197   429.952
+   21     0.174     0.766    25.114   429.952
+   22     0.094     0.415    13.591   429.952
+   23     0.174     0.766    25.114   429.952
+   24     0.184     0.810    26.555   429.952
+     (D)
+ =============================================
+
+
+ DECOMPOSITION OF NORMAL MODES INTO INTERNAL COORDINATES
+ (CONTRIBUTIONS GIVEN IN %):
+
+ MODE:|      4      5      6
+ -------------------------------------------------------------------------------
+    1 |   0.00  12.71   0.00
+    2 |  13.50   0.00   0.00
+    3 |   0.00   0.00  11.46
+    4 |   0.00   0.00  11.46
+    5 |  13.50   0.00   0.00
+    6 |   0.00  12.71   0.00
+    7 |   6.75   6.36   0.00
+    8 |   0.00   6.36   5.73
+    9 |   0.00   6.36   5.73
+   10 |   6.75   6.36   0.00
+   11 |   6.75   6.36   0.00
+   12 |   6.75   0.00   5.73
+   13 |   6.75   0.00   5.73
+   14 |   0.00   6.36   5.73
+   15 |   6.75   6.36   0.00
+   16 |   6.75   0.00   5.73
+   17 |   6.75   0.00   5.73
+   18 |   0.00   6.36   5.73
+   19 |   6.75   6.36   0.00
+   20 |   4.26   8.70   0.00
+   21 |   0.00   6.36   5.73
+   22 |   0.00   2.31   9.37
+   23 |   6.75   0.00   5.73
+   24 |   1.26   0.00  10.39
+ TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT END         TELAPSE        0.78 TCPU        0.16
+ EEEEEEEEEE TERMINATION  DATE 30 03 2026 TIME 07:55:09.5
+NODE    0 CPU TIME =         0.163
+    TOTAL CPU TIME =         0.163
+================================================================================
+Time: Mon Mar 30 07:55:09 AM CDT 2026
+Job terminated
+================================================================================
+Contents of temporary directory in master node c031:
+total 98269
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 dffit3.dat
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 diis_err1.pe0
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 diis_err2.pe0
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 diis_Fg
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 diis_Sk.pe0
+-rw-r--r-- 1 fbodo linuxusers        40 Mar 30 07:55 fort.10.pe0
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.11.pe0
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.12
+-rw-r----- 1 fbodo linuxusers    209888 Mar 30 07:55 fort.13
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.18.pe0
+-rw-r--r-- 1 fbodo linuxusers       168 Mar 30 07:55 fort.19.pe0
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.1.pe0
+-rw-r----- 1 fbodo linuxusers    134304 Mar 30 07:55 fort.20
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.28
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.28.pe0
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.29
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.29.pe0
+lrwxrwxrwx 1 fbodo linuxusers        78 Mar 30 07:55 fort.34 -> /users/fbodo/CRYSTAL_dev/fbodo/internal_coordinate/MgO/MgO_FREQ_locmodes_4.f34
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.38.pe0
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.3.pe0
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.40.pe0
+-rw-r--r-- 1 fbodo linuxusers     54528 Mar 30 07:55 fort.61.pe0
+-rw-r--r-- 1 fbodo linuxusers     39976 Mar 30 07:55 fort.62.pe0
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.82.pe0
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.83.pe0
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.8.pe0
+-rw-r----- 1 fbodo linuxusers    134304 Mar 30 07:55 fort.9
+-rw-r--r-- 1 fbodo linuxusers         0 Mar 30 07:55 fort.95.pe0
+-rw-r----- 1 fbodo linuxusers    100119 Mar 30 07:55 FREQINFO.DAT
+-rw-r--r-- 1 fbodo linuxusers       765 Mar 30 07:55 HESSFREQ.DAT
+-rw-r----- 1 fbodo linuxusers       225 Mar 30 07:55 INPUT
+-rwxr-xr-x 1 fbodo linuxusers 112772096 Mar 30 07:55 Pcrystal
+lrwxrwxrwx 1 fbodo linuxusers        79 Mar 30 07:55 SCFOUT.LOG -> /users/fbodo/CRYSTAL_dev/fbodo/internal_coordinate/MgO/MgO_FREQ_locmodes_4.out2
+================================================================================
+Copying output file back on run directory...
+================================================================================
+Removing temporary directory /lustre/scratch/client/users/fbodo/prova/tmp_p2197121 from each node...
+Job terminated
