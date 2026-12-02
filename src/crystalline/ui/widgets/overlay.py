@@ -11,13 +11,31 @@ while a scrim exists precisely to swallow clicks. Those stay with each.
 
 from __future__ import annotations
 
+import functools
+
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QWidget
 
 from crystalline.ui.safety import guard
 
-__all__ = ["ParentOverlay"]
+__all__ = ["ParentOverlay", "views_are_windows"]
+
+
+@functools.lru_cache(maxsize=None)
+def views_are_windows() -> bool:
+    """Whether the 3D views are windows of their own, drawn by VTK straight to the screen.
+
+    pyvistaqt's view is a native ``QWidget`` before 0.13, and a
+    ``QOpenGLWidget`` from then on, which Qt draws into the window together
+    with the widgets around it and over it.
+    """
+    try:
+        from PySide6.QtOpenGLWidgets import QOpenGLWidget
+        from pyvistaqt import QtInteractor
+    except ImportError:
+        return False  # no views to draw over
+    return not issubclass(QtInteractor, QOpenGLWidget)
 
 
 class ParentOverlay(QWidget):
@@ -25,14 +43,18 @@ class ParentOverlay(QWidget):
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
-        # A window of its own, asked for rather than inherited. An overlay has
-        # to be one to be seen over the 3D views, which are windows of their
-        # own: drawn into its parent's, it would sit underneath them. It used
-        # to become one by accident — Qt makes every sibling native when the
-        # first VTK view asks for a window — and that is not enough once
-        # _take_down has let the window go, since it is made again on showing
-        # only for a widget that asks.
-        self.setAttribute(Qt.WA_NativeWindow, True)
+        # A window of its own where the 3D views are windows too (see
+        # views_are_windows): drawn into its parent's, it would sit underneath
+        # them. Asked for rather than left to Qt, which makes every sibling of
+        # a native widget native as well: a window is made again on showing,
+        # after _take_down has let it go, only for a widget that asks. Where
+        # Qt draws the views, it draws the overlay over them as it does any
+        # widget, and a window here would make the tab pages around the views
+        # windows too; a view in one of those, after another tab's page has
+        # been closed, renders without ever reaching the screen.
+        self._windowed = views_are_windows()
+        if self._windowed:
+            self.setAttribute(Qt.WA_NativeWindow, True)
         self.setVisible(False)
         # Lets the window go a turn after the overlay is taken down (see
         # _take_down). A timer of its own, owned by the overlay, rather than a
@@ -48,7 +70,7 @@ class ParentOverlay(QWidget):
     def eventFilter(self, obj, event):
         if obj is self.parent() and event.type() in (event.Type.Resize, event.Type.Show):
             self._fit()
-            if not self.internalWinId():
+            if self._windowed and not self.internalWinId():
                 # Made here, with the window it belongs to, rather than at the
                 # moment it is first put up: for the drop hint that moment is a
                 # drag, and a window is better not made — or unmade — inside
@@ -108,7 +130,7 @@ class ParentOverlay(QWidget):
         return found
 
     def _take_down(self) -> None:
-        """Hide the overlay, and let its window go with it — a turn later.
+        """Hide the overlay, and let its window go with it — a turn later — where it has one.
 
         Hidden is not gone on macOS. The window keeps the last picture painted
         into it, and that picture reached the screen again, for one frame, each
@@ -125,7 +147,8 @@ class ParentOverlay(QWidget):
         opening of a file around; the window has to wait for the same moment.
         """
         self.setVisible(False)
-        self._letting_go.start(0)
+        if self._windowed:
+            self._letting_go.start(0)
 
     @guard()
     def _renew_window(self) -> None:

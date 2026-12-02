@@ -404,6 +404,7 @@ class InputBuilderDialog(QDialog):
 
         self._basis = QComboBox()
         self._basis.addItems(INTERNAL_BASIS_SETS)
+        self._basis.setCurrentText(BasisOptions().name)
         form.addRow("Basis set", self._basis)
 
         self._symmetry = QCheckBox("Reduce to the asymmetric unit")
@@ -533,12 +534,17 @@ class InputBuilderDialog(QDialog):
         form.addRow(self._tolinteg_warning)
 
         self._toldee = _optional_spin(1, 20)
-        self._toldee.setToolTip("SCF convergence on total energy, 10⁻ⁿ. Unset uses the task default.")
+        self._toldee.setToolTip(
+            "SCF convergence on total energy, 10⁻ⁿ. Unset leaves the keyword out, "
+            "and CRYSTAL uses its default for the task."
+        )
         form.addRow("TOLDEE (10⁻ⁿ)", self._toldee)
 
-        self._maxcycle = QSpinBox()
-        self._maxcycle.setRange(1, 9999)
-        self._maxcycle.setValue(100)
+        self._maxcycle = _optional_spin(1, 9999)
+        self._maxcycle.setToolTip(
+            "MAXCYCLE: the most SCF cycles to run. Unset leaves the keyword out, "
+            "and CRYSTAL uses its default."
+        )
         form.addRow("Max SCF cycles", self._maxcycle)
 
         self._spin = QCheckBox("Spin-polarised (open shell)")
@@ -1274,7 +1280,7 @@ class InputBuilderDialog(QDialog):
                 shrink=self._shrink.value(),
                 tolinteg=self._tolinteg_values(),
                 toldee=_int_of(self._toldee),
-                maxcycle=self._maxcycle.value(),
+                maxcycle=_int_of(self._maxcycle),
                 spin_polarized=self._spin.isChecked(),
                 spinlock=(
                     (self._spinlock_nspin.value(), self._spinlock_ncyc.value())

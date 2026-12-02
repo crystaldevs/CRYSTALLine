@@ -1,12 +1,17 @@
 """The two things drawn over the 3D view: the drop hint and the busy scrim.
 
-Both are windows of their own, so that they can be drawn over the 3D views,
-which are too. And on macOS a hidden window is not a gone one: it kept the last
+Where the 3D views are windows of their own (pyvistaqt before 0.13), both are
+too, so that they can be drawn over them. And on macOS a hidden window is not a gone one: it kept the last
 picture painted into it, and that picture reached the screen again for a frame
 each time a tab was closed — "Open 13 files" over the 3D view, long after the
 files had been dropped. So an overlay taken down swaps its window for an empty
 one — on the next turn of the loop, since the hint is taken down from inside the
 drag session, which holds the very views it is dispatching to.
+
+Where Qt draws the views (a ``QOpenGLWidget`` from 0.13), it draws the overlays
+over them like any widget, and they have no window: one would make the tab
+pages windows too, and a view in such a page stops reaching the screen once
+another tab's page has been closed.
 """
 
 import pytest
@@ -23,6 +28,22 @@ def qapp():
 
 
 @pytest.fixture
+def windowed(monkeypatch):
+    """3D views that are windows of their own, as pyvistaqt's before 0.13."""
+    from crystalline.ui.widgets import overlay
+
+    monkeypatch.setattr(overlay, "views_are_windows", lambda: True)
+
+
+@pytest.fixture
+def drawn_by_qt(monkeypatch):
+    """3D views that Qt draws, as pyvistaqt's from 0.13."""
+    from crystalline.ui.widgets import overlay
+
+    monkeypatch.setattr(overlay, "views_are_windows", lambda: False)
+
+
+@pytest.fixture
 def host(qapp):
     widget = QWidget()
     widget.resize(420, 280)
@@ -32,7 +53,7 @@ def host(qapp):
     widget.hide()
 
 
-def test_a_drop_hint_taken_down_leaves_no_picture_behind(host, qapp):
+def test_a_drop_hint_taken_down_leaves_no_picture_behind(windowed, host, qapp):
     from crystalline.ui.widgets import DropHint
 
     hint = DropHint(host)
@@ -51,7 +72,7 @@ def test_a_drop_hint_taken_down_leaves_no_picture_behind(host, qapp):
     assert hint.isVisible() and hint.internalWinId()     # a window again: over the views
 
 
-def test_the_busy_scrim_taken_down_leaves_no_picture_behind(host, qapp):
+def test_the_busy_scrim_taken_down_leaves_no_picture_behind(windowed, host, qapp):
     from crystalline.ui.widgets import BusyOverlay
 
     busy = BusyOverlay(host)
@@ -66,7 +87,7 @@ def test_the_busy_scrim_taken_down_leaves_no_picture_behind(host, qapp):
     assert len(seen) == 2                                # never the window it painted into
 
 
-def test_an_overlay_is_not_pulled_out_from_under_a_drag(host, qapp):
+def test_an_overlay_is_not_pulled_out_from_under_a_drag(windowed, host, qapp):
     """Taken down inside dragLeaveEvent and dropEvent, which the platform runs
     in the middle of its drag session — and the session holds the native views
     it is dispatching to. Destroying one there took the process with it."""
@@ -83,7 +104,7 @@ def test_an_overlay_is_not_pulled_out_from_under_a_drag(host, qapp):
     assert hint.internalWinId() != window                # and done once the drag is over
 
 
-def test_an_overlay_has_its_window_before_anything_puts_it_up(host, qapp):
+def test_an_overlay_has_its_window_before_anything_puts_it_up(windowed, host, qapp):
     """The first thing to put the drop hint up is a drag, and the window is
     better not made inside the session either."""
     from crystalline.ui.widgets import DropHint
@@ -96,15 +117,68 @@ def test_an_overlay_has_its_window_before_anything_puts_it_up(host, qapp):
     assert not hint.isVisible()                           # but not up
 
 
-def test_an_overlay_asks_for_a_window_of_its_own(host):
-    """It used to become one by accident — Qt makes every sibling native when the
-    first VTK view asks for a window — and a window is made again on showing only
-    for a widget that asks. Without it, an overlay shown after being taken down
-    would be drawn into its parent, underneath the 3D views."""
+def test_an_overlay_asks_for_a_window_of_its_own(windowed, host):
+    """Qt makes every sibling of a native widget native too, but a window is
+    made again on showing only for a widget that asks. Without it, an overlay
+    shown after being taken down would be drawn into its parent, underneath the
+    3D views."""
     from crystalline.ui.widgets import BusyOverlay, DropHint
 
     for overlay in (DropHint(host), BusyOverlay(host)):
         assert overlay.testAttribute(Qt.WA_NativeWindow)
+
+
+def test_over_views_qt_draws_an_overlay_has_no_window(drawn_by_qt, host, qapp):
+    from crystalline.ui.widgets import BusyOverlay, DropHint
+
+    for overlay in (DropHint(host), BusyOverlay(host)):
+        assert not overlay.testAttribute(Qt.WA_NativeWindow)
+    host.resize(host.width(), host.height() - 1)          # the parent moves: it is watched
+    qapp.processEvents()
+    assert not any(widget.internalWinId() for widget in host.findChildren(QWidget))
+
+
+def test_over_views_qt_draws_no_page_beside_an_overlay_becomes_a_window(drawn_by_qt, host, qapp):
+    """The tab pages sit beside the welcome page, in the tab widget's stack."""
+    from PySide6.QtWidgets import QStackedWidget
+
+    from crystalline.ui.widgets import BusyOverlay, DropHint
+
+    stack = QStackedWidget(host)
+    page = QWidget()
+    stack.addWidget(page)
+    stack.show()
+    hint, busy = DropHint(stack), BusyOverlay(stack)
+    hint.show_hint("Open 13 files", "each in a new tab")
+    busy.start("Reading…")
+    qapp.processEvents()
+    hint.hide_hint()
+    busy.stop()
+    qapp.processEvents()
+
+    assert not hint.isVisible() and not busy.isVisible()
+    assert not page.internalWinId() and not stack.internalWinId()
+    hint.show_hint("Open 2 files", "each in a new tab")     # and up again, drawn by Qt
+    qapp.processEvents()
+    assert hint.isVisible() and not hint.internalWinId()
+    hint.hide_hint()
+
+
+def test_which_views_are_windows_follows_pyvistaqt(monkeypatch):
+    import sys
+    import types
+
+    from PySide6.QtOpenGLWidgets import QOpenGLWidget
+
+    from crystalline.ui.widgets import overlay
+
+    for base, windows in ((QWidget, True), (QOpenGLWidget, False)):
+        fake = types.ModuleType("pyvistaqt")
+        fake.QtInteractor = type("QtInteractor", (base,), {})
+        monkeypatch.setitem(sys.modules, "pyvistaqt", fake)
+        overlay.views_are_windows.cache_clear()
+        assert overlay.views_are_windows() is windows
+    overlay.views_are_windows.cache_clear()
 
 
 # ── what shows under the tint ────────────────────────────────────────────

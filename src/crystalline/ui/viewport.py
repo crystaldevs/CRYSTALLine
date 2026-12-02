@@ -77,8 +77,8 @@ def make_interactor(parent: QWidget, **options) -> QtInteractor:
     """A pyvistaqt view inside ``parent``, every widget around it left shown or hidden as it was.
 
     From pyvistaqt 0.13 the view is a ``QOpenGLWidget``. Put into a parent whose
-    native window draws as raster — and the overlays' own native windows make
-    the tab pages around a view native too (see ``ParentOverlay``) — Qt
+    native window draws as raster — and Qt makes a widget native whenever one
+    beside it or inside it is — Qt
     re-creates that window for OpenGL, and gives the widget back the visibility
     it read off ``isVisible()`` beforehand. In a window that is not on screen
     yet that is False, and the widget is hidden for good: the window's first

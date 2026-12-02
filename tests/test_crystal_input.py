@@ -30,7 +30,7 @@ from crystalline.core.structure import Structure
 
 pytest.importorskip("pymatgen")
 from ase import Atoms  # noqa: E402
-from ase.build import bulk  # noqa: E402
+from ase.build import bulk, fcc111  # noqa: E402
 from ase.spacegroup import crystal as ase_crystal  # noqa: E402
 
 
@@ -270,10 +270,28 @@ def test_spin_polarized_dft_adds_spin_hf_adds_uhf():
 
 
 # ── task block ─────────────────────────────────────────────────────────────
-def test_single_point_has_no_optgeom_and_toldee_6():
+def test_single_point_has_no_optgeom():
     lines = _lines(build_input(_nacl()))
     assert "OPTGEOM" not in lines
-    assert lines[lines.index("TOLDEE") + 1] == "6"
+
+
+def test_toldee_and_maxcycle_are_left_to_crystal_unless_set():
+    for kind in ("SP", "OPTGEOM", "FREQCALC", "EOS", "ELASTCON", "CPHF", "DISPERSION", "QHA"):
+        lines = _lines(build_input(_nacl(), CrystalInputSpec(task=TaskOptions(kind=kind))))
+        assert "TOLDEE" not in lines, kind
+        assert "MAXCYCLE" not in lines, kind
+
+
+def test_toldee_and_maxcycle_are_written_when_set():
+    lines = _lines(build_input(_nacl(), CrystalInputSpec(scf=ScfOptions(toldee=9, maxcycle=200))))
+    assert lines[lines.index("TOLDEE") + 1] == "9"
+    assert lines[lines.index("MAXCYCLE") + 1] == "200"
+    assert lines.index("MAXCYCLE") > lines.index("BASISSET")  # the SCF block, not a task's
+
+
+def test_default_basis_set_is_pob_tzvp_rev2():
+    lines = _lines(build_input(_nacl()))
+    assert lines[lines.index("BASISSET") + 1] == "POB-TZVP-REV2"
 
 
 def test_optgeom_defaults_to_full_relaxation_without_extra_keyword():
@@ -285,8 +303,6 @@ def test_optgeom_defaults_to_full_relaxation_without_extra_keyword():
     assert "ATOMONLY" not in lines
     # OPTGEOM must precede BASISSET (it lives in block 1)
     assert lines.index("OPTGEOM") < lines.index("BASISSET")
-    # OPTGEOM raises the SCF energy tolerance default to 7
-    assert lines[lines.index("TOLDEE") + 1] == "7"
 
 
 def test_optgeom_atoms_only_emits_atomonly():
@@ -298,13 +314,12 @@ def test_optgeom_atoms_only_emits_atomonly():
     assert "FULLOPTG" not in lines
 
 
-def test_freqcalc_block_before_basisset_with_toldee_10():
+def test_freqcalc_block_before_basisset():
     deck = build_input(_nacl(), CrystalInputSpec(task=TaskOptions(kind="FREQCALC")))
     lines = _lines(deck)
     assert "FREQCALC" in lines
     assert lines.index("FREQCALC") < lines.index("BASISSET")
     assert lines[lines.index("FREQCALC") + 1] == "END"  # closes the FREQCALC block
-    assert lines[lines.index("TOLDEE") + 1] == "10"  # frequency default
 
 
 def test_freqcalc_ir_intensities_add_intens_inside_the_block():
@@ -334,20 +349,18 @@ def test_preoptimize_nests_a_fulloptg_preoptgeom_block():
     assert lines.index("BASISSET") > i + 5
 
 
-def test_eos_block_uses_toldee_8():
+def test_eos_block_before_basisset():
     deck = build_input(_nacl(), CrystalInputSpec(task=TaskOptions(kind="EOS")))
     lines = _lines(deck)
     assert lines[lines.index("EOS") + 1] == "END"
     assert lines.index("EOS") < lines.index("BASISSET")
-    assert lines[lines.index("TOLDEE") + 1] == "8"
 
 
-def test_elastcon_block_uses_toldee_8():
+def test_elastcon_block_before_basisset():
     deck = build_input(_nacl(), CrystalInputSpec(task=TaskOptions(kind="ELASTCON")))
     lines = _lines(deck)
     assert lines[lines.index("ELASTCON") + 1] == "END"
     assert lines.index("ELASTCON") < lines.index("BASISSET")
-    assert lines[lines.index("TOLDEE") + 1] == "8"
 
 
 # ── Raman / CPHF ───────────────────────────────────────────────────────────
@@ -454,7 +467,6 @@ def test_standalone_cphf_task_with_fourth_order():
     i = lines.index("CPHF")
     assert lines[i : i + 5] == ["CPHF", "FOURTH", "MAXCYCLE", "80", "END"]
     assert lines.index("CPHF") < lines.index("BASISSET")
-    assert lines[lines.index("TOLDEE") + 1] == "9"  # CPHF needs a tight SCF
 
 
 def test_second_order_cphf_emits_no_order_keyword():
@@ -562,7 +574,6 @@ def test_dispersion_is_a_freqcalc_block_with_dispersi():
     assert "DISPERSION" not in lines
     i = lines.index("FREQCALC")
     assert lines[i : i + 3] == ["FREQCALC", "DISPERSI", "END"]
-    assert lines[lines.index("TOLDEE") + 1] == "10"
 
 
 def test_scelphono_precedes_the_task_block_and_writes_rows():
@@ -748,7 +759,6 @@ def test_anhapes_matches_the_manual_vci_example():
     assert lines[i : i + 9] == [
         "FREQCALC", "ANHAPES", "12", _MODES, "3 0.9", "VCI", "6 3", "1", "END",
     ]
-    assert lines[lines.index("TOLDEE") + 1] == "10"
 
 
 def test_anhapes_restarts_and_vscf_tuning():
@@ -1080,6 +1090,42 @@ def test_shrink_suggestion_scales_inversely_with_cell_size():
     small = suggest_shrink(_nacl())
     big = suggest_shrink(Structure.from_ase(bulk("NaCl", "rocksalt", a=15.0)))
     assert small > big >= 2
+
+
+def test_shrink_suggestion_for_a_small_molecular_crystal():
+    # CO2, Pa-3, a = 5.47 Å: 35 Å over the 5.47 Å spacing of the cube faces
+    co2 = ase_crystal(
+        ["C", "O"], [(0, 0, 0), (0.118, 0.118, 0.118)], spacegroup=205,
+        cellpar=[5.47, 5.47, 5.47, 90, 90, 90],
+    )
+    assert suggest_shrink(Structure.from_ase(co2)) == 6
+
+
+def test_shrink_suggestion_measures_a_centred_cell_in_its_primitive_cell():
+    # CRYSTAL samples the primitive fcc cell, whose planes are a/√3 apart
+    primitive = suggest_shrink(Structure.from_ase(bulk("MgO", "rocksalt", a=4.21)))
+    conventional = suggest_shrink(Structure.from_ase(bulk("MgO", "rocksalt", a=4.21, cubic=True)))
+    assert primitive == conventional == 14
+
+
+def test_shrink_suggestion_measures_a_supercell_as_it_is():
+    supercell = bulk("MgO", "rocksalt", a=4.21).repeat((2, 2, 2))
+    assert suggest_shrink(Structure.from_ase(supercell)) == 7
+
+
+def test_shrink_suggestion_follows_the_most_finely_spaced_direction():
+    # a needle-shaped cell: the 3 Å axes need the points, not the 20 Å one
+    needle = Atoms("H", positions=[(0, 0, 0)], cell=[3.0, 3.0, 20.0], pbc=True)
+    assert suggest_shrink(Structure.from_ase(needle)) == 12
+
+
+def test_shrink_suggestion_ignores_the_vacuum_of_a_slab():
+    suggestions = set()
+    for vacuum in (8.0, 30.0):
+        slab = fcc111("Pt", size=(1, 1, 3), vacuum=vacuum)
+        slab.pbc = (True, True, False)
+        suggestions.add(suggest_shrink(Structure.from_ase(slab)))
+    assert suggestions == {15}
 
 
 def test_missing_basis_name_raises():

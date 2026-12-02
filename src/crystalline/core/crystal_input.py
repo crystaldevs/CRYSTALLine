@@ -194,22 +194,6 @@ _D3_FUNCTIONALS = frozenset(
 # Integration grids (manual §4.3). ``None`` keeps CRYSTAL's default (XLGRID).
 GRIDS: Tuple[str, ...] = ("XLGRID", "XXLGRID", "XXXLGRID", "HUGEGRID")
 
-# TOLDEE (SCF energy convergence, 10^-n) defaults by task (manual, TOLDEE table).
-# CPHF is not in that table; it needs a well-converged wave function, so a tight
-# value is used rather than the single-point default.
-_TOLDEE_DEFAULTS = {
-    "SP": 6,
-    "OPTGEOM": 7,
-    "FREQCALC": 10,
-    "EOS": 8,
-    "ELASTCON": 8,
-    "CPHF": 9,
-    "DISPERSION": 10,  # a FREQCALC run underneath
-    "QHA": 10,  # phonons at several volumes, so the frequency tolerance applies
-    "ANHAPES": 10,  # anharmonic PES on top of a harmonic FREQCALC
-    "ANHARM": 10,  # numerical X-H stretching curve needs tight energies
-}
-
 # Task keywords that assume an optimised geometry and so can pre-optimise with a
 # PREOPTGEOM sub-block; each opens a block-1 block closed by END.
 _EQUILIBRIUM_TASKS = ("FREQCALC", "EOS", "ELASTCON", "DISPERSION", "QHA", "ANHAPES")
@@ -302,7 +286,7 @@ class GeometryOptions:
 class BasisOptions:
     """Block-2 basis set (internal library only, for now)."""
 
-    name: str = "POB-TZVP"
+    name: str = "POB-TZVP-REV2"
 
 
 @dataclass
@@ -363,8 +347,8 @@ class ScfOptions:
 
     shrink: Optional[int] = None  # k-mesh; None -> suggested from the cell
     tolinteg: Tuple[int, int, int, int, int] = (7, 7, 7, 7, 14)
-    toldee: Optional[int] = None  # None -> task default (SP 6, OPTGEOM 7)
-    maxcycle: int = 100
+    toldee: Optional[int] = None  # None -> not written: CRYSTAL's default for the task
+    maxcycle: Optional[int] = None  # None -> not written: CRYSTAL's default
     # SPIN inside the DFT block, or UHF for Hartree-Fock. Everything below is
     # only written when this is on: SPINLOCK and ATOMSPIN are meaningless in a
     # closed-shell run and CRYSTAL rejects them there.
@@ -653,22 +637,104 @@ def tolinteg_warnings(tolinteg: Sequence[int]) -> List[str]:
     return messages
 
 
-def suggest_shrink(structure: Structure) -> int:
-    """A reasonable ``SHRINK`` (Monkhorst–Pack) factor from the cell size.
+# SHRINK × (spacing of the lattice planes) aimed at along the most coarsely
+# sampled direction, in Å. 35 Å gives 6 for CO₂ and N₂O₄, 7 for urea, 12–14 for
+# MgO: what insulating crystals, molecular ones included, are commonly run with.
+_SHRINK_LENGTH = 35.0
 
-    Denser sampling for small cells, sparser for large ones — the usual rule of
-    thumb of keeping ``shrink × a`` roughly constant. Non-periodic systems need
-    no k-mesh, so return 1.
+
+def suggest_shrink(structure: Structure) -> int:
+    """A reasonable ``SHRINK`` (Monkhorst–Pack) factor from the cell.
+
+    One factor divides every reciprocal lattice vector, so the direction that
+    needs the most points sets it: the one whose lattice planes are closest
+    together, i.e. the longest reciprocal vector. The factor keeps
+    ``shrink × spacing`` near :data:`_SHRINK_LENGTH` there, clipped to 2–16.
+
+    CRYSTAL samples the primitive cell of a centred lattice, so a 3D crystal held
+    in its centred conventional cell is measured in the primitive one: its planes
+    are closer together. Any other cell, a supercell included, is measured as it
+    is. Slabs and polymers are measured in their periodic vectors alone.
+    Non-periodic systems need no k-mesh, so return 1.
     """
     if not structure.is_periodic:
         return 1
-    cell = np.asarray(structure.cell, dtype=float)
-    pbc = structure.pbc
-    lengths = [float(np.linalg.norm(cell[i])) for i in range(3) if pbc[i]]
-    longest = max(lengths) if lengths else 10.0
-    if longest <= 0:
+    pbc = [bool(p) for p in structure.pbc]
+    cell = _primitive_of_conventional(structure) if all(pbc) else None
+    if cell is None:
+        cell = np.asarray(structure.cell, dtype=float)[pbc]
+    spacing = _closest_plane_spacing(cell)
+    if spacing is None:
         return 4
-    return int(np.clip(round(60.0 / longest), 2, 16))
+    return int(np.clip(round(_SHRINK_LENGTH / spacing), 2, 16))
+
+
+def _primitive_of_conventional(structure: Structure) -> Optional[np.ndarray]:
+    """The primitive cell's vectors as rows when ``structure`` is held in its
+    conventional cell, else ``None``.
+
+    The conventional cell is recognised by having its volume: spglib's
+    transformation to it has determinant 1. A supercell, or a cell already
+    primitive, has another, and is left alone; so is a conventional cell that is
+    primitive itself, whose own vectors are the ones CRYSTAL is given.
+    """
+    try:
+        import spglib
+
+        dataset = spglib.get_symmetry_dataset(
+            (
+                np.asarray(structure.cell, dtype=float),
+                np.asarray(structure.to_ase().get_scaled_positions(), dtype=float),
+                np.asarray(structure.numbers, dtype=int),
+            ),
+            symprec=GeometryOptions.symprec,
+        )
+        if dataset is None:
+            return None
+
+        def field(name):
+            return dataset[name] if isinstance(dataset, dict) else getattr(dataset, name)
+
+        if abs(abs(np.linalg.det(field("transformation_matrix"))) - 1.0) > 1e-6:
+            return None
+        primitive = np.asarray(field("primitive_lattice"), dtype=float)
+        held = abs(np.linalg.det(np.asarray(structure.cell, dtype=float)))
+        if abs(np.linalg.det(primitive)) > 0.75 * held:  # no centring to undo
+            return None
+        return primitive
+    except Exception:  # noqa: BLE001 - the cell as held is still a usable measure
+        return None
+
+
+def _closest_plane_spacing(vectors: np.ndarray) -> Optional[float]:
+    """The smallest spacing between lattice planes of the lattice the rows span, in Å.
+
+    The reciprocal vectors are taken within the span of the periodic vectors, so a
+    slab's two or a polymer's one are measured without the vacuum direction. They
+    are Minkowski-reduced first: the same lattice given in a skewed basis has
+    planes of the basis much closer together, and a mesh along that basis is not
+    what CRYSTAL builds.
+    """
+    from ase.geometry import minkowski_reduce
+
+    vectors = np.asarray(vectors, dtype=float)
+    if vectors.size == 0:
+        return None
+    gram = vectors @ vectors.T
+    if abs(np.linalg.det(gram)) < 1e-12:
+        return None
+    reciprocal = np.linalg.solve(gram, vectors)
+    count = len(reciprocal)
+    if count > 1:
+        padded = np.zeros((3, 3))
+        padded[:count] = reciprocal
+        if count == 2:
+            normal = np.cross(reciprocal[0], reciprocal[1])
+            padded[2] = normal / np.linalg.norm(normal)
+        reduced, _ = minkowski_reduce(padded, pbc=[True] * count + [False] * (3 - count))
+        reciprocal = np.asarray(reduced)[:count]
+    longest = float(np.max(np.linalg.norm(reciprocal, axis=1)))
+    return 1.0 / longest if longest > 0 else None
 
 
 # ── geometry block ─────────────────────────────────────────────────────────
@@ -1505,9 +1571,10 @@ def _hamiltonian_lines(structure: Structure, spec: CrystalInputSpec) -> List[str
             lines += [f"{int(label)} {int(spin)}" for label, spin in scf.atomspin]
 
     lines += ["TOLINTEG", " ".join(str(int(t)) for t in scf.tolinteg)]
-    toldee = scf.toldee if scf.toldee is not None else _TOLDEE_DEFAULTS[spec.task.kind]
-    lines += ["TOLDEE", str(int(toldee))]
-    lines += ["MAXCYCLE", str(int(scf.maxcycle))]
+    if scf.toldee is not None:
+        lines += ["TOLDEE", str(int(scf.toldee))]
+    if scf.maxcycle is not None:
+        lines += ["MAXCYCLE", str(int(scf.maxcycle))]
 
     lines += _extra_lines(spec.extra_keywords)
     lines.append("END")

@@ -250,8 +250,8 @@ class WelcomeOverlay(ParentOverlay):
 
     @guard()
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt's name
-        # Opaque, in the window's own colour: an overlay is a window of its own
-        # (see ParentOverlay), and this one hides the empty view entirely.
+        # Opaque, in the window's own colour: this overlay hides the empty view
+        # entirely.
         painter = QPainter(self)
         painter.fillRect(self.rect(), self.palette().window())
         painter.end()
