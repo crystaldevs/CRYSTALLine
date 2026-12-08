@@ -7,14 +7,14 @@ the residues. For a series it is which mode is followed, and from which
 overlap on the match is doubted.
 
 The modes are ticked in a list of all the run has, by CRYSTAL's number with
-the frequency beside it (Filippo, 2026-10-20: the modes asked about are known
-by number, and are not always next to each other). A window of frequencies is
-kept for ticking a span at once, as a band is known by where it sits.
+the frequency beside it: the modes asked about are known by number, and are
+not always next to each other. A window of frequencies ticks a span at once,
+as a band is known by where it sits.
 
 Every group the figure shows can be given a colour of its own, from a
-dropdown beside its name (Filippo, 2026-10-20): the house colours by name, or
-any other. The list is the figure's, read from it as each draw lands, since a
-series' groups are known only once its runs have been matched.
+dropdown beside its name: the house colours by name, or any other. The list is
+the figure's, read from it as each draw lands, since a series' groups are known
+only once its runs have been matched.
 
 A choice can hold no mode, or more bars than a figure can hold. Beside a plot
 that is said in the count line and the plot is left as it was, rather than
@@ -479,9 +479,8 @@ class CNMSeriesOptions(_ColouredGroups, QWidget):
     """Which mode is followed along a series, and how its bars are drawn and labelled.
 
     The label under each bar is the run's, written in the set-up dialog and
-    here too (Filippo, 2026-10-20: "the labels for each of the column"), each
-    run on a row of its own; a label is taken when it is left, not at every
-    key, and only while every run has one of its own.
+    here too, each run on a row of its own; a label is taken when it is left,
+    not at every key, and only while every run has one of its own.
     """
 
     changed = Signal()
@@ -573,8 +572,7 @@ class CNMSeriesOptions(_ColouredGroups, QWidget):
 
         Without announcing it: the series is followed from its first run, so
         when an edit puts another run first, the modes, their frequencies and
-        the run named are that run's (Davide Mitoli, PR #34: the list still
-        showed the old first run's).
+        the run named are that run's.
         """
         chosen = self.mode.currentData()
         blocked = self.mode.blockSignals(True)

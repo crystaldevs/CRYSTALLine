@@ -90,6 +90,12 @@ class PlotRecipe:
     # or panned to (see _PlotTab.set_figure), since a broadening or a colour
     # changes the curves, not where in them the user is looking.
     view_keys: Tuple[str, ...] = ()
+    # The options as they can be drawn, from the ones asked for: for a choice
+    # that only holds with the data read, such as a mode number the run put
+    # first by an edit has not got. Asked before each draw, on its thread, since
+    # it may read. The figure is drawn with what it returns, and the tab's name,
+    # the options kept and the controls come from the same, so they all agree.
+    settle: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None
 
     def keeps_view(self, before: Dict[str, Any], after: Dict[str, Any]) -> bool:
         """Whether a redraw from ``before`` to ``after`` keeps the user's view."""
@@ -98,6 +104,9 @@ class PlotRecipe:
     def redrawn(self, options: Optional[Dict[str, Any]] = None):
         """``(figure, options)`` for ``options``, or for the ones in hand.
 
+        The options returned are the ones drawn, after :attr:`settle`: the
+        caller keeps those, not the ones it asked with.
+
         One at a time, whichever thread asks: the plotters go through pyplot,
         whose register of open figures is not safe to use from two threads at
         once, and a redraw asked for beside one plot can now be under way
@@ -105,6 +114,8 @@ class PlotRecipe:
         """
         chosen = dict(self.options if options is None else options)
         with _DRAWING:
+            if self.settle is not None:
+                chosen = dict(self.settle(chosen))
             return self.draw(**chosen), chosen
 
 

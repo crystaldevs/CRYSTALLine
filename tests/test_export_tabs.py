@@ -122,8 +122,7 @@ def test_closing_a_tab_leaves_the_next_ones_export_as_it_was(window, monkeypatch
 def test_an_angle_clicked_in_the_view_is_exported_at_the_atom_clicked_second(
         window, monkeypatch, tmp_path):
     """A neighbour, then the atom, then another neighbour: the angle at the
-    atom. The selection used to reach the panel in index order, and the angle
-    exported was the one at whichever atom sat in the middle of the list."""
+    atom, not at whichever of the three has the middle index."""
     open_file(window, sample_path(_THIOUREA))
     positions = np.asarray(window.structure.positions, dtype=float)
     nearest = np.argsort(np.linalg.norm(positions - positions[0], axis=1))
@@ -290,9 +289,8 @@ def test_closing_a_tab_leaves_the_next_ones_local_modes_as_they_were(
 
 def test_an_angle_clicked_in_the_view_finds_its_local_mode_at_the_atom_clicked_second(
         window, monkeypatch, tmp_path):
-    """H3, then O1, then O2: the angle at O1, the run's coordinate 5. The
-    selection used to reach the panel in index order, and the angle exported
-    was the one at whichever atom sat in the middle of the list."""
+    """H3, then O1, then O2: the angle at O1, the run's coordinate 5, not at
+    whichever of the three has the middle index."""
     _open_peroxide(window)
     c = _coordinate(window, 5)
     atoms = atoms_on_screen(window, window.geometry_panel._local_modes.points(c), c.atoms)

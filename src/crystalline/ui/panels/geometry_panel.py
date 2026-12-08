@@ -118,8 +118,8 @@ _HEADER_TIPS = (
 # both ends of a longer label.
 _NAME_MIN_WIDTH = 110
 # Where the numbers sit in their columns, Value and the local modes' alike, and
-# their headings over them: centred (Filippo, 2026-10-14). Right-aligned, a
-# file's lone Value column read as pushed away to the dock's edge.
+# their headings over them: centred. Right-aligned, a file's lone Value column
+# reads as pushed away to the dock's edge.
 _NUMBER_ALIGNMENT = Qt.AlignHCenter | Qt.AlignVCenter
 # What each local column shows of an internal coordinate, and to how many places
 # — CRYSTAL's own for the constants and the mass; a tenth of a wavenumber.
@@ -883,8 +883,8 @@ class GeometryPanel(QWidget):
         item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
         blocked = self._list.blockSignals(True)  # itemChanged would draw it half-made
         try:
-            # Drawn as it is listed (Filippo, 2026-10-23): a measurement is
-            # taken to be seen, and unticked it is hidden but kept.
+            # Drawn as it is listed: a measurement is taken to be seen, and
+            # unticked it is hidden but kept.
             item.setCheckState(_COL_NAME, Qt.Checked)
             self._fill_measure_row(item, result)
             self._list.addTopLevelItem(item)

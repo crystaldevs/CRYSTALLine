@@ -52,8 +52,7 @@ _LATTICE = "DIRECT LATTICE VECTORS CARTESIAN COMPONENTS (ANGSTROM)"
 
 _SYMMOPS = re.compile(r"^\s*\*+\s+(\d+)\s+SYMMOPS - TRANSLATORS IN FRACTIONAL UNITS")
 # An element as CRYSTAL prints it among the atoms of an internal coordinate:
-# one letter or two, the second a capital too (SI, not Si). Davide Mitoli
-# found the coordinates of every two-letter element left out (PR #34).
+# one letter or two, the second a capital too (SI, not Si).
 _ELEMENT = re.compile(r"^[A-Za-z]{1,2}$")
 _INTEGER = re.compile(r"-?\d+")
 

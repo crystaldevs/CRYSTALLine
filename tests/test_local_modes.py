@@ -129,8 +129,8 @@ def test_every_bond_read_has_the_length_crystal_gives_it():
 
 
 def test_a_two_letter_element_is_read_as_crystal_prints_it():
-    """CRYSTAL prints silicon as SI. Every coordinate of it is read (Davide
-    Mitoli, PR #34: they were left out), named as the window names it."""
+    """CRYSTAL prints silicon as SI. Every coordinate of it is read, and named
+    as the window names it."""
     from crystalline.crystalio import has_local_modes, read_local_modes
 
     path = sample_path("locmodes/si2h2_synthetic.out")

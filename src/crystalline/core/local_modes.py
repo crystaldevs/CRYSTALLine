@@ -331,9 +331,9 @@ def _symbol(rotation: np.ndarray, translation: np.ndarray) -> str:
     """``"-a+1/2, b+1/2, -c+1/2"``: the operation as the International Tables
     write it, with the fractional coordinates named after the cell axes.
 
-    a, b, c rather than the Tables' x, y, z (Filippo, 2026-10-21): beside the
-    measurements, and in their export, x, y, z are Cartesian positions in Å,
-    and these are fractions of the primitive cell's a, b and c.
+    a, b, c rather than the Tables' x, y, z: beside the measurements, and in
+    their export, x, y, z are Cartesian positions in Å, and these are fractions
+    of the primitive cell's a, b and c.
     """
     parts = []
     for row, shift in zip(rotation, translation):

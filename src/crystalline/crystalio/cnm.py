@@ -149,9 +149,9 @@ def span_edges(low: float, high: float) -> Tuple[float, float]:
     """Whole wavenumbers round ``[low, high]``, a little out on either side.
 
     Half a wavenumber out from the first and last, so that rounding the
-    boxes' display never drops a mode on the edge. Rounded down and up rather
-    than towards zero, which kept an imaginary mode (a negative frequency)
-    out of its own span (Davide Mitoli, PR #34).
+    boxes' display never drops a mode on the edge. Rounded down and up, not
+    towards zero, so that the span holds an imaginary mode (a negative
+    frequency) too.
     """
     return float(math.floor(low - 0.5)), float(math.floor(high + 0.5) + 1)
 

@@ -2086,15 +2086,19 @@ class MainWindow(QMainWindow):
         # The figure drawn last, for the width its legend takes (see series_aspect).
         drawn: dict = {"figure": None}
 
+        def settle(options):
+            # The mode is numbered as in the first run. A number that run has
+            # not got, as when an edit puts another run first, gives way to its
+            # lowest mode.
+            first = runs(options["paths"])[0]
+            if options["mode"] in first.modes:
+                return options
+            return {**options, "mode": first.modes[0]}
+
         def draw(paths, labels, axis, mode, threshold, min_overlap, legend,
                  frequencies=True, group_colours=None):
-            read = runs(paths)
-            # A number the new first run of an edit has not got: its lowest
-            # mode, as the list beside the plot then shows (CNMSeriesOptions).
-            if mode not in read[0].modes:
-                mode = read[0].modes[0]
             drawn["figure"] = cnm.plot_cnm_series(
-                read, labels=labels, mode=mode, axis=axis, threshold=threshold,
+                runs(paths), labels=labels, mode=mode, axis=axis, threshold=threshold,
                 min_overlap=min_overlap, legend=legend, frequencies=frequencies,
                 group_colours=group_colours, colours=colours)
             return drawn["figure"]
@@ -2114,11 +2118,10 @@ class MainWindow(QMainWindow):
 
         def build():
             first = runs(series["paths"])[0]
-            mode = selected if selected in first.modes else first.modes[0]
-            options = {**series, "mode": mode, "threshold": cnm.DEFAULT_THRESHOLD,
-                       "min_overlap": cnm.DEFAULT_MIN_OVERLAP, "legend": True}
+            options = settle({**series, "mode": selected, "threshold": cnm.DEFAULT_THRESHOLD,
+                              "min_overlap": cnm.DEFAULT_MIN_OVERLAP, "legend": True})
             recipe = PlotRecipe(
-                draw=draw, edit=ask, title=cnm_options.series_title,
+                draw=draw, edit=ask, settle=settle, title=cnm_options.series_title,
                 # The runs read so far, for the mode list to follow an edit that
                 # puts another run first: read by then, on the draw's worker.
                 controls=lambda: cnm_options.CNMSeriesOptions(first, held.get),
@@ -2142,9 +2145,8 @@ class MainWindow(QMainWindow):
 
         From the probe :func:`_read_file` ran on the worker, kept with the tab
         (or with what waits to fill it), rather than scanning every open output
-        again on the UI thread each time the series dialog opens (Davide
-        Mitoli, PR #34). A file whose probe gave no answer is not offered; it
-        can still be added from disk.
+        again on the UI thread each time the series dialog opens. A file whose
+        probe gave no answer is not offered; it can still be added from disk.
         """
         found = tab.capabilities.get(("locmodes", tab.path))
         if found is None and tab.pending is not None:

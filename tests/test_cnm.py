@@ -57,8 +57,8 @@ def test_the_modes_ticked_first_are_round_the_mode_selected_if_there_is_one():
 
 
 def test_an_imaginary_mode_is_in_the_span_round_it():
-    """A negative frequency is a mode too (Davide Mitoli, PR #34): the span is
-    rounded out, down and up, not towards zero, which left it outside."""
+    """A negative frequency is a mode too: the span is rounded out, down and
+    up, not towards zero, which would leave it outside."""
     run = _run(frequencies=(-50.3, 205.0, 310.0, 1500.0))
     assert 4 in run.modes_in(*run.default_window())
     assert cnm.span_edges(-50.3, -10.2) == (-51.0, -9.0)
@@ -354,8 +354,8 @@ def test_every_mode_is_listed_by_number_and_frequency(qapp):
 
 
 def test_the_window_ticks_a_span_and_single_modes_are_ticked_after(qapp):
-    """Filippo's checklist: a mode asked about is known by its number, and the
-    ones wanted are not always next to each other."""
+    """A mode asked about is known by its number, and the ones wanted are not
+    always next to each other."""
     from PySide6.QtCore import Qt
 
     from crystalline.ui.panels.cnm_options import CNMOptions
@@ -433,8 +433,8 @@ def test_the_controls_give_back_what_they_were_set_to(qapp):
 
 
 def test_each_group_drawn_gets_a_colour_dropdown(qapp, monkeypatch):
-    """Filippo's request: the colour of every group, chosen from a dropdown
-    beside it — the house colours by name, or any other through Other…"""
+    """The colour of every group, chosen from a dropdown beside it — the house
+    colours by name, or any other through Other…"""
     from PySide6.QtGui import QColor
     from PySide6.QtWidgets import QColorDialog
 
@@ -488,8 +488,7 @@ def test_a_series_is_followed_from_a_mode_of_its_first_run(qapp):
 
 def test_the_mode_list_follows_an_edit_that_puts_another_run_first(qapp):
     """The series is followed from its first run, so after an edit puts
-    another run first the modes offered are that run's (Davide Mitoli,
-    PR #34), the number chosen kept."""
+    another run first the modes offered are that run's, the number chosen kept."""
     from crystalline.ui.panels.cnm_options import CNMSeriesOptions
 
     a = _run(path="/runs/a.out")
@@ -510,9 +509,8 @@ def test_the_mode_list_follows_an_edit_that_puts_another_run_first(qapp):
 
 
 def test_each_bar_of_a_series_is_labelled_beside_the_plot(qapp):
-    """Filippo: "the labels for each of the column". A field per run, named by
-    what tells its file apart, taken when left; a label empty or used twice is
-    said, and nothing is drawn with it."""
+    """A field per run, named by what tells its file apart, taken when left; a
+    label empty or used twice is said, and nothing is drawn with it."""
     from PySide6.QtWidgets import QFormLayout
 
     from crystalline.ui.panels.cnm_options import CNMSeriesOptions
@@ -699,7 +697,7 @@ def test_the_entry_is_offered_for_an_output_with_local_modes(window, monkeypatch
 
 def test_the_series_offers_the_open_runs_without_reading_them_again(window, monkeypatch):
     """From what was found as each file was read, not by scanning every open
-    output again on the UI thread (Davide Mitoli, PR #34)."""
+    output again on the UI thread."""
     import sample_data as sample
     from _window import open_file
     from PySide6.QtWidgets import QDialog
@@ -731,6 +729,53 @@ def test_the_series_offers_the_open_runs_without_reading_them_again(window, monk
     monkeypatch.setattr(cnm_dialog, "CNMSeriesDialog", Offered)
     window._open_cnm_series()
     assert offered == [[run]]
+
+
+def test_an_edit_to_a_first_run_without_the_mode_renames_the_plot(window, monkeypatch, qtbot):
+    """The mode's number is the first run's. Put another run first that has no
+    such mode and the series is followed from its lowest instead: in the figure,
+    and so in the tab's title, the options kept with the plot and the Mode list."""
+    from matplotlib.figure import Figure
+    from PySide6.QtWidgets import QDialog
+
+    from crystalline.ui.panels.cnm_dialog import CNMSeriesDialog
+
+    a = _run(path="/runs/a.out")                                     # modes 4 to 7
+    b = _run(frequencies=(110.0, 215.0), path="/runs/b.out")         # 4 and 5 only
+    read = {run.path: run for run in (a, b)}
+    followed = []
+
+    def plot(runs, *, mode, **_options):
+        followed.append((runs[0].path, mode))
+        figure = Figure()
+        figure.add_subplot(111)
+        return figure
+
+    series = {"paths": (a.path, b.path), "labels": ("a", "b"), "axis": "Pressure"}
+    monkeypatch.setattr(cnm, "cnm_run", read.__getitem__)
+    monkeypatch.setattr(cnm, "plot_cnm_series", plot)
+    monkeypatch.setattr(CNMSeriesDialog, "exec", lambda self: QDialog.Accepted)
+    monkeypatch.setattr(CNMSeriesDialog, "options", lambda self: dict(series))
+    window._open_cnm_series()
+    qtbot.waitUntil(lambda: window.plot_panel.current_tab() is not None, timeout=10000)
+    tab = window.plot_panel.current_tab()
+
+    def edited(**changes):
+        tab.recipe.options = {**tab.recipe.options, **changes}
+        draws = len(followed)
+        window._edit_plot(tab)
+        qtbot.waitUntil(lambda: len(followed) > draws and not window._workers, timeout=10000)
+        return window.plot_panel.tab_text(window.plot_panel.index_of(tab))
+
+    assert edited(mode=7) == "CNM of mode 7 along 2 runs"
+    series.update(paths=(b.path, a.path), labels=("b", "a"))
+    assert edited() == "CNM of mode 4 along 2 runs"
+    assert followed[-1] == (b.path, 4)
+    assert tab.recipe.options["mode"] == 4 and tab.controls.options()["mode"] == 4
+    # A number both runs have stays as chosen.
+    assert edited(mode=5) == "CNM of mode 5 along 2 runs"
+    series.update(paths=(a.path, b.path), labels=("a", "b"))
+    assert edited() == "CNM of mode 5 along 2 runs"
 
 
 def test_a_bar_clicked_selects_its_mode(window, monkeypatch):
