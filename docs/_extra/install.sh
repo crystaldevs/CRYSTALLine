@@ -110,6 +110,33 @@ say "Installing CRYSTALLine (the first time, about 500 MB is downloaded)"
 VERSION="$("$VENV/bin/python" -c 'import crystalline; print(crystalline.__version__)')" \
     || fail "CRYSTALLine was installed but cannot be imported; what Python printed is above."
 
+# ── the system libraries Qt and VTK load (Linux) ──────────────────────────
+# pip brings Qt and VTK, but not the system libraries they open (libEGL,
+# libGL, libxkbcommon, the xcb ones), which a desktop usually has and a
+# minimal or server installation may not. Without them the program cannot
+# start, so the installation is not finished.
+if [ "$(uname -s)" = Linux ] && ! qt_error="$("$VENV/bin/python" -c '
+from PySide6 import QtGui, QtWidgets
+import vtkmodules.vtkRenderingOpenGL2' 2>&1)"; then
+    missing="$(printf '%s\n' "$qt_error" | sed -n 's/.*[^A-Za-z0-9_.+-]\(lib[A-Za-z0-9_.+-]*\.so[0-9.]*\): cannot open shared object file.*/\1/p' | head -n 1)"
+    printf '\nCRYSTALLine is installed, but it cannot start yet: ' >&2
+    if [ -n "$missing" ]; then
+        printf 'the system library %s is missing.\n' "$missing" >&2
+    else
+        printf 'Qt or VTK could not be loaded:\n%s\n' "$qt_error" >&2
+    fi
+    if command -v apt-get >/dev/null 2>&1; then
+        cat >&2 <<'APT'
+On Ubuntu and Debian, this installs every library Qt and VTK need:
+    sudo apt install libegl1 libgl1 libopengl0 libfontconfig1 libdbus-1-3 libxkbcommon0 libxkbcommon-x11-0 libx11-xcb1 libxrender1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+then run this line again.
+APT
+    else
+        printf 'Install the package that provides it with your distribution'"'"'s package manager,\nthen run this line again.\n' >&2
+    fi
+    exit 1
+fi
+
 # ── somewhere to start it from ────────────────────────────────────────────
 if "$VENV/bin/python" -m crystalline --shortcut; then
     case "$(uname -s)" in

@@ -59,10 +59,25 @@ jobs:
         if: runner.os != 'Windows'
         env:
           CRYSTALLINE_PACKAGE: ${{ env.WHEEL }}
+        # A runner, like a minimal Linux, may lack the system libraries Qt
+        # needs; install.sh then stops and prints the apt line that adds
+        # them. That line is run as a user would run it, and install.sh again
+        # after it, which shows the line is the right one.
         run: |
           . .github/workflows/annotate.sh
-          sh docs/_extra/install.sh > install.log 2>&1 || { cat install.log; fail "install.sh failed" install.log; }
-          cat install.log
+          if sh docs/_extra/install.sh > install.log 2>&1; then
+            cat install.log
+          else
+            cat install.log
+            apt_line=$(sed -n 's/^ *\(sudo apt install .*\)$/\1/p' install.log)
+            [ "$RUNNER_OS" = Linux ] && [ -n "$apt_line" ] || fail "install.sh failed" install.log
+            echo "::notice title=Linux::install.sh asked for system libraries; running: $apt_line"
+            sudo apt-get update -q
+            DEBIAN_FRONTEND=noninteractive $apt_line -y > apt.log 2>&1 || fail "the apt line install.sh printed failed" apt.log
+            sh docs/_extra/install.sh > install.log 2>&1 \
+              || { cat install.log; fail "install.sh failed again after the apt line it asked for" install.log; }
+            cat install.log
+          fi
 
       - name: The shortcut starts the program
         if: runner.os != 'Windows'
