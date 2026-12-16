@@ -50,6 +50,7 @@ PER_TAB_STATE = (
     "_unit_cell",
     "_bond_structure",
     "_custom_style",    # the style settings last set by hand, for "Custom"
+    "_polyhedra_centres",  # the atoms polyhedra are drawn around; None: all
 )
 
 # The widgets each tab has its own of. The panels sit in the window's docks, in

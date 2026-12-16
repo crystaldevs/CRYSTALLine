@@ -181,6 +181,7 @@ def replicate_polyhedra(
     positions: np.ndarray,
     numbers: np.ndarray,
     tol: float = 1e-3,
+    only=None,
 ) -> List[Tuple[int, np.ndarray]]:
     """Put a polyhedron on **every shown centre**, not just the analysed ones.
 
@@ -198,8 +199,17 @@ def replicate_polyhedra(
 
     Degenerate (non-invertible) cells can't define images; the polyhedra then
     come back as analysed, one per centre.
+
+    ``only``, a set of indices into ``positions``, keeps just the polyhedra
+    centred on those atoms; one whose centre is not among the shown atoms is
+    then left out too.
     """
     plain = [(z, ligands) for z, _centre, ligands in polyhedra]
+    if only is not None:
+        only = {int(i) for i in only}
+        cell = np.asarray(cell, dtype=float)
+        if cell.shape != (3, 3) or abs(np.linalg.det(cell)) < 1e-8:
+            return []
     cell = np.asarray(cell, dtype=float)
     if not polyhedra or cell.shape != (3, 3) or abs(np.linalg.det(cell)) < 1e-8:
         return plain
@@ -210,15 +220,20 @@ def replicate_polyhedra(
 
     out: List[Tuple[int, np.ndarray]] = []
     for z, centre, ligands in polyhedra:
-        same_element = positions[numbers == int(z)]
+        indices = np.nonzero(numbers == int(z))[0]
+        if only is not None:
+            indices = np.array([i for i in indices if int(i) in only], dtype=int)
+        same_element = positions[indices]
         if len(same_element) == 0:
-            out.append((z, ligands))
+            if only is None:
+                out.append((z, ligands))
             continue
         shifts = same_element - np.asarray(centre, dtype=float)
         fractional = shifts @ inverse
         is_image = np.all(np.abs(fractional - np.round(fractional)) < tol, axis=1)
         if not is_image.any():
-            out.append((z, ligands))  # centre isn't shown (edited away?): keep it as analysed
+            if only is None:
+                out.append((z, ligands))  # centre isn't shown (edited away?): keep it as analysed
             continue
         for shift in shifts[is_image]:
             out.append((z, ligands + shift))

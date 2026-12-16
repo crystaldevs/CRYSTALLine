@@ -377,7 +377,29 @@ def stylesheet(palette: Palette) -> str:
         padding: 3px 4px;
         border-radius: 3px;
     }}
+    /* A row of a tree is several cells, each its own item: rounded, the
+       selected row came out as separate pills with the ground showing between
+       them. Square, and the indent selected with them, it is one band. */
+    QTreeWidget::item, QTreeView::item {{ border-radius: 0px; }}
+    QTreeWidget, QTreeView {{ show-decoration-selected: 1; }}
+    QTreeWidget::branch:selected, QTreeView::branch:selected {{
+        background-color: {p.accent};
+    }}
     QListWidget::item:selected, QTreeWidget::item:selected {{
+        background-color: {p.accent};
+        color: #ffffff;
+    }}
+    /* Tables: the grid drew lines across the selected row. A rule under each
+       row keeps the rows apart without cutting the selection into cells. */
+    QTableWidget, QTableView {{
+        qproperty-showGrid: false;
+        gridline-color: {p.border};
+    }}
+    QTableWidget::item, QTableView::item {{
+        padding: 2px 4px;
+        border-bottom: 1px solid {p.border};
+    }}
+    QTableWidget::item:selected, QTableView::item:selected {{
         background-color: {p.accent};
         color: #ffffff;
     }}

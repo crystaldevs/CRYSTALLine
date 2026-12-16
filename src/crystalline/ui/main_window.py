@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+import dataclasses
 from contextlib import contextmanager
 from typing import Optional, Sequence
 
@@ -97,6 +98,10 @@ class _Snapshot:
     # compare. A lattice-parameter change reshapes it without touching the
     # source, so undoing one has to put it back along with the atoms.
     unit_cell: tuple = ()
+    # How it was drawn: the display settings, and the atoms polyhedra were
+    # drawn around (``None``: all of them). Display changes are steps too.
+    display: object = None
+    centres: Optional[tuple] = None
 
 
 def _cell_key(cell) -> tuple:
@@ -259,6 +264,16 @@ class MainWindow(QMainWindow):
         )
         self.tabifyDockWidget(info_dock, self._geometry_dock)
 
+        # left dock (tabbed alongside): the undo tree. One panel for all the
+        # tabs, showing the history of the one on screen. Hidden until View ▸
+        # Panels asks for it.
+        from crystalline.ui.history_panel import HistoryPanel
+
+        self._history_panel = HistoryPanel(self)
+        self._history_panel.step_chosen.connect(self._go_to_step)
+        self._history_dock = self._dock("Undo Tree", self._history_panel, Qt.LeftDockWidgetArea)
+        self.tabifyDockWidget(info_dock, self._history_dock)
+
         info_dock.raise_()  # show Info on top by default
 
         # right dock, tabbed with Phonons: the structure's point-symmetry elements.
@@ -316,6 +331,9 @@ class MainWindow(QMainWindow):
         self._editing_status.hide()
 
         self._settle_docks()
+        # Hidden once settled: hidden before, it is not counted among the
+        # tabbed docks and keeps a title bar over its tab.
+        self._history_dock.hide()
         # Only now is the Phonons panel put away (it is shown again by
         # :meth:`_sync_phonon_dock`, for a file that has modes). Not before:
         # Qt does not count a hidden dock as tabified with anything, so
@@ -414,6 +432,7 @@ class MainWindow(QMainWindow):
             # edits. Only a new file starts it over.
             self._history = UndoHistory()
             self._suppress_undo = False
+            self._polyhedra_centres = None
             self._output_path = None  # the loaded CRYSTAL .out, for plots
             self._output_props = {}  # parsed CRYSTAL-output rows for the Info panel
             # The orbital currently shown, if any: what it takes to rebuild it
@@ -873,7 +892,15 @@ class MainWindow(QMainWindow):
             boundary=bool(self._show_boundary),
             edited=bool(self._shown_edited),
             unit_cell=_cell_key(self._unit_cell),
+            display=self._display_settings(),
+            centres=self._polyhedra_centres,
         )
+
+    def _display_settings(self):
+        """The display settings of the view on screen, or ``None`` before it is built."""
+        viewport = getattr(self, "viewport", None)
+        renderer = getattr(viewport, "renderer", None)
+        return getattr(renderer, "settings", None)
 
     def _capture_undo(self, _structure: Optional[Structure] = None) -> None:
         """Push the pre-change snapshot so this change can be undone.
@@ -891,11 +918,39 @@ class MainWindow(QMainWindow):
         """
         if self._suppress_undo:
             return
+        from crystalline.ui.history_panel import describe
+
         snapshot = self._snapshot()
-        if snapshot == self._history.baseline:
+        before = self._history.baseline
+        if snapshot == before:
             return
-        self._history.record(snapshot)
+        label, merge = describe(before, snapshot)
+        self._history.record(snapshot, label, merge)
         self._update_undo_action()
+
+    def _rebase_display(self) -> None:
+        """Take the display settings now on screen into the current step, as no step.
+
+        For a change made for the user rather than by them — the ground
+        following the theme, ellipsoids shown for a file that has them — which
+        Ctrl+Z must not take back, and which the next step must not count as
+        part of itself.
+        """
+        baseline = self._history.baseline
+        display = self._display_settings()
+        if baseline is not None and display is not None and baseline.display != display:
+            self._history.rebase(dataclasses.replace(baseline, display=display))
+
+    @contextmanager
+    def _unrecorded_display(self):
+        """Display changes made inside are not undo steps (see :meth:`_rebase_display`)."""
+        before = getattr(self, "_display_unrecorded", False)
+        self._display_unrecorded = True
+        try:
+            yield
+        finally:
+            self._display_unrecorded = before
+        self._rebase_display()
 
     def _reset_undo(self) -> None:
         """Clear the undo history and re-baseline to what is on screen.
@@ -908,12 +963,19 @@ class MainWindow(QMainWindow):
         self._update_undo_action()
 
     def _undo(self) -> None:
-        """Revert the most recent structure edit."""
+        """Go back one step."""
         self._apply_history(self._history.undo())
 
     def _redo(self) -> None:
-        """Re-apply the most recently undone structure edit."""
+        """Go forward one step, along the branch last visited."""
         self._apply_history(self._history.redo())
+
+    def _go_to_step(self, step_id: int) -> None:
+        """Go to the step ``step_id`` of the history, on whatever branch it is."""
+        current = self._history.current
+        if current is not None and current.id == step_id:
+            return
+        self._apply_history(self._history.go_to(step_id))
 
     def _apply_history(self, snapshot) -> None:
         """Restore a snapshot returned by undo()/redo() (shared plumbing).
@@ -930,8 +992,21 @@ class MainWindow(QMainWindow):
             return
         self._suppress_undo = True
         try:
-            if self._derivation_matches(snapshot):
-                self.structure.restore(snapshot.shown)  # listeners redraw
+            # The polyhedra first, without a redraw: putting the atoms back
+            # redraws them, around these. Set again once the atoms are back, as
+            # a rebuilt view chooses its own (see _carry_polyhedra_centres).
+            renderer = getattr(getattr(self, "viewport", None), "renderer", None)
+            pins = renderer is not None and hasattr(renderer, "set_polyhedra_centres")
+            matches = self._derivation_matches(snapshot)
+            atoms_change = not matches or snapshot.shown != self.structure.to_ase()
+            self._polyhedra_centres = snapshot.centres
+            if pins:
+                renderer.set_polyhedra_centres(snapshot.centres, redraw=not atoms_change)
+            if snapshot.display is not None and snapshot.display != self._display_settings():
+                self._restore_display(snapshot.display)
+            if matches:
+                if snapshot.shown != self.structure.to_ase():
+                    self.structure.restore(snapshot.shown)  # listeners redraw
             else:
                 self._source.restore(snapshot.source)
                 self._cell_view = snapshot.view
@@ -949,10 +1024,38 @@ class MainWindow(QMainWindow):
             # After the restores, not before: each of them runs the structure's
             # listeners, and ``_note_edited`` is one of them.
             self._shown_edited = snapshot.edited
+            self._polyhedra_centres = snapshot.centres
+            if pins:
+                renderer.set_polyhedra_centres(snapshot.centres)
         finally:
             self._suppress_undo = False
         self.structure_panel.clear_selection()  # indices may no longer be valid
         self._update_undo_action()
+
+    def _restore_display(self, settings) -> None:
+        """Put back the display settings of a step: in the Display panel and the view.
+
+        A ground that is one of the themes' own follows the theme in force, as
+        it does when the theme changes: undoing past a theme switch must not
+        bring the other theme's ground back.
+        """
+        from PySide6.QtGui import QColor
+
+        from crystalline.ui import theme
+
+        def is_theme_ground(color: str) -> bool:
+            first = QColor(color)
+            return first.isValid() and any(
+                QColor(ground).isValid() and QColor(ground).rgb() == first.rgb()
+                for ground in theme.scene_backgrounds())
+
+        if is_theme_ground(settings.background_color):
+            ground = theme.active_palette(QApplication.instance()).scene
+            settings = dataclasses.replace(settings, background_color=ground)
+        panel = getattr(self, "display_panel", None)
+        if panel is not None and hasattr(panel, "load"):
+            panel.load(settings)
+        self._apply_render_settings(settings)
 
     def _note_edited(self, _structure: Structure) -> None:
         """Remember that the shown cell now carries something the source does not.
@@ -982,6 +1085,9 @@ class MainWindow(QMainWindow):
             action.blockSignals(blocked)
 
     def _update_undo_action(self) -> None:
+        panel = getattr(self, "_history_panel", None)
+        if panel is not None and getattr(self, "_tab", None) is not None:
+            panel.show_history(self._history)
         undo = getattr(self, "_undo_action", None)
         if undo is not None:
             undo.setEnabled(self._history.can_undo())
@@ -1017,6 +1123,8 @@ class MainWindow(QMainWindow):
         viewport, selection = tab.viewport, tab.structure_panel
         phonons, geometry = tab.phonon_panel, tab.geometry_panel
         display = tab.display_panel
+        display.polyhedra_around_selection.connect(on(self._polyhedra_around_selection))
+        display.polyhedra_around_all.connect(on(self._polyhedra_around_all))
         # viewport pick -> update selection (additive with Ctrl/Shift)
         viewport.atom_picked.connect(selection.select_atom)
         # dragging an atom in 3D -> update selection (keep a group drag intact)
@@ -1284,6 +1392,7 @@ class MainWindow(QMainWindow):
 
         refresh_history_icons(self)
         refresh_appearance_button(self)
+        self._history_panel.update()   # the tree is drawn in the theme's colours
         for tab in getattr(self, "_tabs", []):
             if not tab.built():
                 continue  # nothing to restyle yet; it is built in the new theme
@@ -1325,7 +1434,8 @@ class MainWindow(QMainWindow):
 
         if not any(same(panel.background(), ground) for ground in theme.scene_backgrounds()):
             return  # chosen by the user; leave it alone
-        panel.set_background(theme.active_palette(QApplication.instance()).scene)
+        with self._unrecorded_display():   # the theme's doing, not a step
+            panel.set_background(theme.active_palette(QApplication.instance()).scene)
 
     def _update_view_actions(self) -> None:
         """Enable a/b/c view alignment only when there's a cell to align to."""
@@ -1457,7 +1567,8 @@ class MainWindow(QMainWindow):
         labels = [] if self._adps is None else [
             self._adps.label(i) for i in range(len(self._adps))
         ]
-        self.display_panel.set_adp_temperatures(labels, autoshow=autoshow)
+        with self._unrecorded_display():   # done for the file, not a step
+            self.display_panel.set_adp_temperatures(labels, autoshow=autoshow)
 
     # ── vibrational spectra ─────────────────────────────────────────────
     def _open_spectra(self) -> None:
@@ -2843,6 +2954,7 @@ class MainWindow(QMainWindow):
             ("Info", self._info_dock),
             ("Display", self._display_dock),
             ("Geometry", self._geometry_dock),
+            ("Undo Tree", self._history_dock),
             ("Point symmetry", self._symmetry_dock),
             ("Phonons", self._phonon_dock),
             ("Plots", self._plot_dock),
@@ -2882,6 +2994,10 @@ class MainWindow(QMainWindow):
         if styles.style_of(settings) == styles.CUSTOM:
             self._custom_style = styles.style_fields(settings)   # what Custom brings back
         self._update_style_box()
+        if getattr(self, "_display_unrecorded", False):
+            self._rebase_display()
+        else:
+            self._capture_undo()
 
     def _choose_style(self, key: str) -> None:
         """Draw the tab on screen in the quick style ``key``.
@@ -2999,6 +3115,13 @@ class MainWindow(QMainWindow):
         if not self._editing or not indices:
             return
         self.structure_panel.clear_selection()  # deletion shifts indices; drop them first
+        if self._polyhedra_centres is not None:
+            # The chosen atoms renumbered as the deletion will: in the same step.
+            gone = sorted(set(indices))
+            self._polyhedra_centres = tuple(
+                i - int(np.searchsorted(gone, i)) for i in self._polyhedra_centres
+                if i not in set(gone))
+            self.viewport.renderer.set_polyhedra_centres(self._polyhedra_centres, redraw=False)
         self.structure.remove_atoms(indices)
 
     def _duplicate_selected(self) -> None:
@@ -4108,6 +4231,9 @@ class MainWindow(QMainWindow):
         self._clear_density()
         # Lattice planes outlive a change of view, not a change of crystal.
         self.geometry_panel.clear_lattice_planes()
+        # So do the atoms chosen for polyhedra.
+        self._polyhedra_centres = None
+        self.viewport.renderer.set_polyhedra_centres(None, redraw=False)
         # A LOCMODES run's force constants go beside the measurements that are
         # its internal coordinates. Usually none yet: they are read after the
         # tab is shown (see _read_next) and come through _deliver_local_modes;
@@ -4632,7 +4758,9 @@ class MainWindow(QMainWindow):
         rebuilt around them (:meth:`_rebuild_keeping_edits`) — so that a later
         re-derive still knows there is work to lose.
         """
+        before = self.structure
         self._replace_structure(shown, unit_cell, analysis)
+        self._carry_polyhedra_centres(before)
         self._shown_edited = bool(edited)
         self._adp_index = source_index
         # The same index tells the Measure section which of a LOCMODES run's
@@ -4656,6 +4784,83 @@ class MainWindow(QMainWindow):
         # edit undoable. A load resets the history afterwards; an undo rebuilding
         # the view has capture suppressed.
         self._capture_undo()
+
+    def _carry_polyhedra_centres(self, before: Optional[Structure]) -> None:
+        """Keep the atoms chosen for polyhedra through a rebuilt view.
+
+        A rebuilt cell numbers its atoms afresh, so they are found again by
+        element and position: an atom still where it was keeps its polyhedron,
+        and one the new view does not show has none to keep.
+        """
+        centres = getattr(self, "_polyhedra_centres", None)
+        if centres is None or before is None or self.structure is None:
+            return
+        old_positions, old_numbers = before.positions, before.numbers
+        positions, numbers = self.structure.positions, self.structure.numbers
+        kept = []
+        for i in centres:
+            if i >= len(old_numbers):
+                continue
+            same = np.nonzero(numbers == old_numbers[i])[0]
+            if len(same) == 0:
+                continue
+            distance = np.linalg.norm(positions[same] - old_positions[i], axis=1)
+            if distance.min() < 1e-3:
+                kept.append(int(same[int(np.argmin(distance))]))
+        self._polyhedra_centres = tuple(sorted(set(kept)))
+        renderer = self.viewport.renderer
+        if hasattr(renderer, "set_polyhedra_centres"):
+            renderer.set_polyhedra_centres(self._polyhedra_centres)
+
+    def _set_polyhedra_centres(self, centres) -> None:
+        """Draw polyhedra around ``centres`` only (``None``: around every atom), as one step.
+
+        Switches the polyhedra on if they are off, in the same step: choosing
+        where they go is asking to see them.
+        """
+        centres = None if centres is None else tuple(sorted({int(i) for i in centres}))
+        self._polyhedra_centres = centres
+        self.viewport.renderer.set_polyhedra_centres(centres)
+        panel = self.display_panel
+        settings = panel.settings()
+        if not settings.show_polyhedra:
+            self._suppress_undo = True
+            try:
+                panel.apply(dataclasses.replace(settings, show_polyhedra=True))
+            finally:
+                self._suppress_undo = False
+        self._capture_undo()
+
+    def _polyhedra_around_selection(self) -> None:
+        """Polyhedra around the selected atoms, and no others."""
+        selected = self.structure_panel.selected_indices()
+        if not selected:
+            self.statusBar().showMessage("Select the atoms to draw polyhedra around.", 4000)
+            return
+        self._set_polyhedra_centres(selected)
+
+    def _polyhedra_add_selection(self) -> None:
+        """Polyhedra around the selected atoms too."""
+        selected = self.structure_panel.selected_indices()
+        if not selected:
+            return
+        if self._polyhedra_centres is None:
+            self._set_polyhedra_centres(selected)
+        else:
+            self._set_polyhedra_centres(set(self._polyhedra_centres) | set(selected))
+
+    def _polyhedra_remove_selection(self) -> None:
+        """No polyhedra around the selected atoms."""
+        selected = set(self.structure_panel.selected_indices())
+        if not selected:
+            return
+        centres = (set(range(len(self.structure))) if self._polyhedra_centres is None
+                   else set(self._polyhedra_centres))
+        self._set_polyhedra_centres(centres - selected)
+
+    def _polyhedra_around_all(self) -> None:
+        """Polyhedra around every atom with enough neighbours again."""
+        self._set_polyhedra_centres(None)
 
     def _compose_view(self, view: CellView, supercell, modes):
         """Return ``(structure, modes, unit_cell, analysis, adp)`` for the view.

@@ -14,6 +14,19 @@ cell. The other way, an edit that treats differently atoms the centring makes
 copies of (one of two centred chains turned) leaves no smaller primitive cell to
 show it in, and you are asked before it is dropped, which is undoable.
 
+Changes made in the Display panel are undo steps too, a quick style included;
+the background following the light or dark appearance is not.
+
+## Undo tree
+
+**View → Panels → Undo Tree** opens a panel, beside Info, Display and
+Geometry, that draws every step as a tree, newest at the top. Each step is
+named after what it did ("Moved 2 atoms", "Supercell 2×2×1", "Atom size").
+Undoing and then making a new change does not lose the steps undone: they stay
+as a branch, in a column of their own. The way to the step on screen is drawn
+in colour, the step itself larger, and clicking any step, on any branch, goes
+back to it. Redo follows the branch last visited.
+
 ## Building a structure
 
 **File → New structure…** ({kbd}`Ctrl+N`, or **Build a new structure…** on the

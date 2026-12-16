@@ -340,8 +340,14 @@ def test_the_3d_ground_follows_the_theme_but_not_over_a_chosen_colour(qapp, thro
     from crystalline.ui.panels.display_settings import DisplayPanel
     from crystalline.viz.render_settings import RenderSettings
 
+    from crystalline.core.undo import UndoHistory
+
     class _Stub:
         _follow_theme_background = MainWindow._follow_theme_background
+        _unrecorded_display = MainWindow._unrecorded_display
+        _rebase_display = MainWindow._rebase_display
+        _display_settings = MainWindow._display_settings
+        _history = UndoHistory()
 
     window = _Stub()
     window.display_panel = DisplayPanel(RenderSettings(), lambda s: None)
