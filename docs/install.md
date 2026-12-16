@@ -37,6 +37,28 @@ crystalline
 Any version from 3.11 onwards may be used, including 3.14; releases are made
 with 3.12.
 
+## Updating
+
+CRYSTALLine looks for a newer release when it starts, once a day at most. When
+there is one, an **Update to …** button appears at the right of the toolbar. It
+shows what is new in the release and, with **Update now**, installs it into the
+environment CRYSTALLine is running in; **Restart** then starts the new version.
+On Windows, where a program's files cannot be replaced while it runs, the
+button is **Update and restart**: CRYSTALLine closes, a console window shows the
+update being installed, and the new version starts. **Skip this version** stops
+it being offered.
+
+**Help → Check for Updates…** looks at once. **Help → Check for Updates
+Automatically** turns the check at start-up off. The check asks
+[PyPI](https://pypi.org/project/CRYSTALLine/) for the latest version and
+GitHub for its release notes, and sends nothing else.
+
+From the command line, in the same environment:
+
+```sh
+pip install --upgrade CRYSTALLine
+```
+
 ## An example to open
 
 If you have no CRYSTAL output to hand, take this one:

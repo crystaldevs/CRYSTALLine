@@ -715,6 +715,20 @@ def _build_help_menu(window) -> None:
     about_action.triggered.connect(window._show_about)
     help_menu.addAction(about_action)
 
+    from crystalline.ui import preferences
+
+    help_menu.addSeparator()
+    check_action = QAction("Check for Updates…", window)
+    check_action.triggered.connect(window._check_for_updates_now)
+    help_menu.addAction(check_action)
+    window._auto_update_action = QAction("Check for Updates Automatically", window)
+    window._auto_update_action.setCheckable(True)
+    window._auto_update_action.setChecked(preferences.check_for_updates())
+    window._auto_update_action.setToolTip(
+        "Ask PyPI once a day, at start-up, whether a newer CRYSTALLine is out.")
+    window._auto_update_action.toggled.connect(preferences.set_check_for_updates)
+    help_menu.addAction(window._auto_update_action)
+
 
 def show_about(parent) -> None:
     """Help ▸ About: see :class:`~crystalline.ui.panels.about_dialog.AboutDialog`."""
@@ -867,6 +881,15 @@ def _build_toolbars(window) -> None:
     # switch as the cell one, so the toolbar has a single idea of what a
     # two-state control looks like; the lamp is what saves it from needing a word.
     view_toolbar.addWidget(_toolbar_stretch())
+
+    # Hidden until a newer release is found (see crystalline.ui.updates).
+    window._update_button = QToolButton(window)
+    window._update_button.setProperty("chip", "update")
+    window._update_button.clicked.connect(lambda _checked=False: window._open_update_dialog())
+    window._update_button_action = view_toolbar.addWidget(window._update_button)
+    window._update_button_action.setVisible(False)
+    view_toolbar.addWidget(_toolbar_spacer(10))
+
     window._appearance_lamp = QLabel()
     window._appearance_lamp.setContentsMargins(0, 0, 6, 0)
     view_toolbar.addWidget(window._appearance_lamp)

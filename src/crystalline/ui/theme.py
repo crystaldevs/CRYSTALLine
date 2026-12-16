@@ -617,6 +617,16 @@ def stylesheet(palette: Palette) -> str:
     }}
     QToolBar QToolButton[chip="ghost"]:pressed {{ background: {p.border}; }}
 
+    /* A newer release is out: the one filled button at the right of the row. */
+    QToolBar QToolButton[chip="update"] {{
+        background: {p.accent};
+        color: #ffffff;
+        border: none;
+        border-radius: 5px;
+        padding: 4px 10px;
+        font-weight: 700;
+    }}
+
     /* The Plots window: the figure on an edged sheet, flat buttons below. */
     QFrame#plotPaper {{ background: {p.scene}; border: 1px solid {p.border}; }}
     QFrame#plotToolSeparator {{ background: {p.border}; border: none; }}
