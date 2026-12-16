@@ -48,7 +48,7 @@ from typing import Optional, Tuple
 import numpy as np
 
 from crystalline.core.phonons import PhononModes, phase_factors
-from crystalline.core.structure import Structure
+from crystalline.core.structure import RUN_CELL_KEY, Structure
 
 # ase array key used to carry each atom's source index through the supercell
 # expansion, so we can map conventional atoms back to their primitive parent.
@@ -106,6 +106,8 @@ def _conventional_expansion(
     tagged = source.copy()
     tagged.set_array(_SOURCE_INDEX_KEY, np.arange(len(source)))
     conventional = make_supercell(tagged, matrix)
+    if RUN_CELL_KEY in source.info:  # make_supercell leaves ``info`` behind
+        conventional.info[RUN_CELL_KEY] = source.info[RUN_CELL_KEY]
 
     if _SOURCE_INDEX_KEY not in conventional.arrays:
         # make_supercell didn't carry the tag through: fall back rather than
@@ -705,6 +707,8 @@ def _boundary_completion(structure: Structure, tol: float, mult: float = 1.15):
     result = Atoms(numbers=numbers[parents],
                    positions=atoms.get_positions()[parents] + offsets @ cell,
                    cell=cell, pbc=atoms.get_pbc())
+    if RUN_CELL_KEY in atoms.info:
+        result.info[RUN_CELL_KEY] = atoms.info[RUN_CELL_KEY]
     return result, parents
 
 

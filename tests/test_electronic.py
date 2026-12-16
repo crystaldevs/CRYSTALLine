@@ -138,6 +138,56 @@ def test_labels_a_lower_symmetry_keeps_apart_are_not_run_together():
     assert el.name_ticks(("(1,0,0)/2", "(0,1,0)/2", "(0,0,1)/2"), structure) == ["X", "Y", "Z"]
 
 
+def _amm2_primitive():
+    """PVDF's cell (Amm2, A-centred orthorhombic) as CRYSTAL holds it: the
+    primitive cell of the A setting, with the axis that is not centred first,
+    where the standard tables' C setting has it last."""
+    from ase import Atoms
+
+    from crystalline.core.structure import Structure
+
+    a, b, c = 2.57605, 8.23369, 4.57247
+    cell = [[a, 0, 0], [0, b / 2, c / 2], [0, -b / 2, c / 2]]
+    return Structure.from_ase(Atoms("C", cell=cell, pbc=True))
+
+
+def test_corners_are_named_in_the_cell_crystal_writes_the_path_in():
+    """PVDF's phonon path, as its DISPERSI deck wrote it. (0,0,½) and (0,½,0)
+    are one point by the mirror across the chain, with the same frequencies,
+    and so are the two (0,½,½); (½,0,0), along the chain, is another, Z.
+    Named in the standard cell's axes instead, (½,0,0) and (0,½,0) were both S."""
+    ticks = ("(0,0,0)/2", "(1,0,0)/2", "(1,1,0)/2", "(1,1,1)/2", "(0,0,1)/2",
+             "(0,1,1)/2", "(0,0,0)/2", "(0,1,0)/2", "(0,1,1)/2")
+    assert el.name_ticks(ticks, _amm2_primitive()) == [
+        "Γ", "Z", "R", "T", "S", "Y", "Γ", "S", "Y"]
+
+
+def test_a_cell_turned_in_space_is_named_as_it_stands():
+    """The standard cell the names come from can be turned against the one held;
+    the points are carried across by the lattice alone."""
+    from ase import Atoms
+    from scipy.spatial.transform import Rotation
+
+    from crystalline.core.structure import Structure
+
+    turned = Rotation.from_euler("zyx", [30, 50, 70], degrees=True).as_matrix()
+    cell = np.asarray(_amm2_primitive().cell) @ turned.T
+    structure = Structure.from_ase(Atoms("C", cell=cell, pbc=True))
+    assert el.name_ticks(("(1,0,0)/2", "(0,1,0)/2", "(0,1,1)/2"), structure) == ["Z", "S", "Y"]
+
+
+def test_an_orthorhombic_cell_is_named_along_its_own_axes():
+    """CRYSTAL's X is along the first axis of the cell it holds, longest or not;
+    sorting the axes by length, as the standard tables do, would call it Z."""
+    from ase import Atoms
+
+    from crystalline.core.structure import Structure
+
+    structure = Structure.from_ase(Atoms("Cu", cell=[5.0, 4.0, 3.0, 90, 90, 90], pbc=True))
+    ticks = ("(1,0,0)/2", "(0,1,0)/2", "(0,0,1)/2", "(1,1,0)/2")
+    assert el.name_ticks(ticks, structure) == ["X", "Y", "Z", "S"]
+
+
 def test_a_corner_that_matches_nothing_keeps_its_coordinates():
     named = el.name_ticks(("(0,0,0)/8", "(1,2,3)/8"), _silicon())
     assert named == ["Γ", "(1,2,3)/8"]

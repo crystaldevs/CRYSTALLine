@@ -164,6 +164,16 @@ _MAX_SUPERCELL_REPEAT = 99
 _SLOW_SUPERCELL_ATOMS = 20_000
 
 
+def _cell_choice(window) -> str:
+    """Which cell a deck is written in: where the window's Info panel stands."""
+    panel = getattr(window, "info_panel", None)
+    if panel is not None:
+        return panel.cell_choice()
+    from crystalline.ui import preferences
+
+    return preferences.cell_choice()
+
+
 @route_to_active_tab
 class MainWindow(QMainWindow):
     """The window: one tab per open file, docks around the tab shown.
@@ -2565,7 +2575,7 @@ class MainWindow(QMainWindow):
             return
         from crystalline.ui.panels.zone_picker import ZonePickerDialog
 
-        ZonePickerDialog.visualise(structure, self)
+        ZonePickerDialog.visualise(structure, self, held=self._held_cell(structure))
 
     # ── panels ──────────────────────────────────────────────────────────
     def _panel_docks(self) -> list:
@@ -3913,14 +3923,17 @@ class MainWindow(QMainWindow):
 
         # The builder starts on the cell the Info panel is showing; changing it
         # there is for that one deck and is not remembered.
-        panel = getattr(self, "info_panel", None)
-        if panel is not None:
-            choice = panel.cell_choice()
-        else:
-            from crystalline.ui import preferences
+        InputBuilderDialog(structure, self, cell_choice=_cell_choice(self)).exec()
 
-            choice = preferences.cell_choice()
-        InputBuilderDialog(structure, self, cell_choice=choice).exec()
+    def _held_cell(self, structure: Structure) -> Structure:
+        """The cell CRYSTAL has ``structure`` in: its run's, or the one the
+        ``.d12`` built here would give."""
+        from crystalline.core.crystal_cell import cell_of_run
+        from crystalline.core.crystal_input import GeometryOptions
+
+        return cell_of_run(structure, GeometryOptions(
+            cell_setting=_cell_choice(self),
+            kept_rotations=tuple(structure.reduced_symmetry)))
 
     def _build_properties_input(self) -> None:
         """Open the PROPERTIES (``.d3``) builder for the structure as edited.
@@ -3938,7 +3951,7 @@ class MainWindow(QMainWindow):
             return
         from crystalline.ui.panels.properties_builder import PropertiesBuilderDialog
 
-        PropertiesBuilderDialog(structure, self).exec()
+        PropertiesBuilderDialog(structure, self, held=self._held_cell(structure)).exec()
 
     # ── remembered plot-dialog settings ─────────────────────────────────
     def _restore_dialog(self, dialog, key: str, state: Optional[dict] = None) -> None:

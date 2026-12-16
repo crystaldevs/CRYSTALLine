@@ -49,7 +49,7 @@ without a display, matching the rest of the package.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Optional, Sequence, Tuple
+from typing import List, NamedTuple, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -830,11 +830,18 @@ def _layer_group_body(structure: Structure, symprec: float):
     return lines
 
 
+def slab_axes(structure: Structure):
+    """``(cell, positions)`` of a slab turned into the xy plane, as CRYSTAL has
+    it: the two periodic vectors first."""
+    periodic = [i for i, p in enumerate(structure.pbc) if p]
+    cell, positions, _axes = _oriented(structure, periodic, "slab")
+    return cell, positions
+
+
 def _p1_slab_body(structure: Structure) -> List[str]:
     """Layer group 1, every atom — the always-valid fallback."""
-    pbc = [bool(p) for p in structure.pbc]
-    cell, positions, axes = _oriented(structure, [i for i, p in enumerate(pbc) if p], "slab")
-    va, vb = cell[axes[0]], cell[axes[1]]
+    cell, positions = slab_axes(structure)
+    va, vb = cell[0], cell[1]
     a, b = float(np.linalg.norm(va)), float(np.linalg.norm(vb))
     gamma = angle_between(va, vb)
 
@@ -922,7 +929,7 @@ def _polymer_frame(a_vec: np.ndarray):
 
 def _crystal_body(structure: Structure, opts: GeometryOptions) -> List[str]:
     """Block-1 body for a 3D crystal: flags, space group, cell, asymmetric unit."""
-    return _crystal_geometry(structure, opts)[0]
+    return written_crystal(structure, opts).body
 
 
 def geometry_note(structure: Structure, opts: Optional[GeometryOptions] = None) -> str:
@@ -937,13 +944,22 @@ def geometry_note(structure: Structure, opts: Optional[GeometryOptions] = None) 
     if len(structure) == 0 or int(sum(bool(p) for p in structure.pbc)) != 3:
         return ""
     try:
-        return _crystal_geometry(structure, opts)[1]
+        return written_crystal(structure, opts).note
     except Exception:  # noqa: BLE001 - a note is a nicety; build_input reports real errors
         return ""
 
 
-def _crystal_geometry(structure: Structure, opts: GeometryOptions) -> Tuple[List[str], str]:
-    """The block-1 body of a 3D crystal, and a note on what it was written in.
+class WrittenCrystal(NamedTuple):
+    """The block-1 body of a 3D crystal, and what it was written in."""
+
+    body: List[str]
+    note: str
+    cell: Structure   # the cell the lattice parameters and coordinates are of
+    centring: str     # its lattice letter — "P" where CRYSTAL keeps it as it is
+
+
+def written_crystal(structure: Structure, opts: GeometryOptions) -> WrittenCrystal:
+    """The block-1 body of a 3D crystal, with the cell it describes.
 
     In the cell the options ask for — the computed one, as held, or pymatgen's
     standard one — named the way CRYSTAL reads that cell's setting (see
@@ -962,15 +978,21 @@ def _crystal_geometry(structure: Structure, opts: GeometryOptions) -> Tuple[List
     if opts.use_symmetry and opts.kept_rotations:
         body = _reduced_crystal_body(structure, opts)
         if body is not None:
-            return body, (f"Reduced symmetry, No. {body[1]}, written in the standard "
-                          f"cell (the cell choice does not apply to a reduction).")
+            lines, cell, centring = body
+            return WrittenCrystal(
+                lines, (f"Reduced symmetry, No. {lines[1]}, written in the standard "
+                        f"cell (the cell choice does not apply to a reduction)."),
+                cell, centring)
         # A reduction that cannot be written is not quietly replaced by the full
         # symmetry — that would silently hand back the constraint the user asked
         # to be rid of. Every atom, in group 1, is the honest fallback.
-        return _p1_crystal_body(pmg), ("The reduced symmetry cannot be written in "
-                                       "this cell: every atom is listed in P1.")
+        return WrittenCrystal(
+            _p1_crystal_body(pmg), ("The reduced symmetry cannot be written in "
+                                    "this cell: every atom is listed in P1."),
+            structure, "P")
     if not opts.use_symmetry:
-        return _p1_crystal_body(pmg), "Symmetry off: every atom is listed in P1."
+        return WrittenCrystal(_p1_crystal_body(pmg),
+                              "Symmetry off: every atom is listed in P1.", structure, "P")
 
     fallback = ""
     if opts.cell_setting == cell_setting.COMPUTED:
@@ -981,7 +1003,7 @@ def _crystal_geometry(structure: Structure, opts: GeometryOptions) -> Tuple[List
             if setting.shifted:
                 shift = ", ".join(f"{v:+.4f}" for v in setting.origin_shift)
                 note += f", origin moved by ({shift}) to the setting's own"
-            return body, note + "."
+            return WrittenCrystal(body, note + ".", structure, setting.centring)
         fallback = ("The cell on screen is not a conventional cell of its space group "
                     "in a setting CRYSTAL can name, so the standard cell is written. ")
 
@@ -990,11 +1012,14 @@ def _crystal_geometry(structure: Structure, opts: GeometryOptions) -> Tuple[List
                                                           representatives=True)
     if written is not None:
         body, setting = written
-        return body, fallback + (f"Standard setting: {setting.label} "
-                                 f"(No. {setting.number}).")
-    return _p1_crystal_body(pmg), fallback + ("The symmetry could not be written in a "
-                                              "setting CRYSTAL can name: every atom is "
-                                              "listed in P1.")
+        return WrittenCrystal(body, fallback + (f"Standard setting: {setting.label} "
+                                                f"(No. {setting.number})."),
+                              standard, setting.centring)
+    return WrittenCrystal(
+        _p1_crystal_body(pmg), fallback + ("The symmetry could not be written in a "
+                                           "setting CRYSTAL can name: every atom is "
+                                           "listed in P1."),
+        structure, "P")
 
 
 def _setting_body(structure: Structure, symprec: float, representatives: bool = False):
@@ -1047,13 +1072,17 @@ def _pymatgen_representatives(structure: Structure, symprec: float, setting):
 
 
 def _reduced_crystal_body(structure: Structure, opts: GeometryOptions):
-    """Block-1 body under a lowered symmetry, or ``None`` if it cannot be written.
+    """``(body, cell, centring)`` under a lowered symmetry, or ``None`` if it
+    cannot be written.
 
     ``None`` rather than an exception, and never a silent promotion back to the
     full group: the check is whether declaring this group and this asymmetric
     unit rebuilds the crystal we started from, and if it does not the deck would
     be a plausible file describing a different one.
     """
+    from ase import Atoms
+
+    from crystalline.core import cell_setting
     from crystalline.core import symmetry_reduction as reduction
 
     symmetry = reduction.analyse(structure, opts.symprec)
@@ -1070,7 +1099,11 @@ def _reduced_crystal_body(structure: Structure, opts: GeometryOptions):
              _lattice_line(system, _lattice_of(symmetry.lattice)), str(len(numbers))]
     for z, position in zip(numbers, coords):
         lines.append(_atom_line(int(z), position))
-    return lines
+    cell = Structure.from_ase(Atoms(numbers=symmetry.numbers, cell=symmetry.lattice,
+                                    scaled_positions=symmetry.positions, pbc=True))
+    # Written by number, which names the first setting spglib lists for it.
+    setting = cell_setting.setting_from_hall(cell_setting.halls_of(subgroup.number)[0])
+    return lines, cell, setting.centring
 
 
 def _lattice_of(matrix):

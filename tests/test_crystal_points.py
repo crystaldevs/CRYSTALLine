@@ -32,7 +32,7 @@ def _structure(lattice) -> Structure:
     ("HEX", "L", (.5, 0, .5)),            # ...and 0½0 for this one
     ("RHL", "T", (.5, .5, -.5)),
     ("TET", "R", (0, .5, .5)),
-    ("BCT", "P", (.5, .5, .5)),
+    ("BCT", "M", (.5, .5, -.5)),
     ("ORC", "U", (.5, 0, .5)),
     ("ORCF", "T", (1, .5, .5)),
     ("ORCC", "R", (0, .5, .5)),
@@ -91,7 +91,6 @@ def test_every_point_crystal_names_is_offered_where_crystal_puts_it(name, lattic
 
 @pytest.mark.parametrize("name, lattice, label, ours, crystal", [
     # Same letter, a different point: the ones that mattered.
-    ("BCT", BCT(3.0, 5.0), "P", (.25, .25, .25), (.5, .5, .5)),
     ("ORCI", ORCI(3., 4., 5.), "X", (-.34, .34, .34), (.5, -.5, .5)),
     ("MCL", MCL(3., 4., 5., 70.), "Y", (0, 0, .5), (0, .5, 0)),
     ("MCL", MCL(3., 4., 5., 70.), "Z", (.5, 0, 0), (0, 0, .5)),
@@ -124,6 +123,66 @@ def test_a_point_crystal_knows_under_another_name_is_not_offered_twice():
     duplicates = [label for label, point in points.items()
                   if label != "F" and convention.same_point(point, (0, .5, .5), rotations)]
     assert duplicates == []
+
+
+def test_body_centred_tetragonal_p_is_the_point_crystal_has_no_other_letter_for():
+    """The manual's P, (½,½,½), is M: (0,0,1) apart. One point, one letter, and
+    P is the standard tables' (¼,¼,¼) — where CRYSTAL's body-centred cubic P is."""
+    structure = _structure(BCT(3.0, 5.0))
+    points = special_points(structure)
+    rotations = convention.reciprocal_rotations(structure)
+    assert points["M"] == pytest.approx((.5, .5, -.5))
+    assert convention.same_point(points["P"], (.25, .25, .25), rotations)
+    assert not convention.same_point(points["P"], points["M"], rotations)
+
+
+# ── a cell in its own axes ────────────────────────────────────────────────
+def _primitive_orthorhombic_by_length(lengths) -> Structure:
+    return Structure.from_ase(Atoms("H", cell=list(lengths) + [90, 90, 90], pbc=True))
+
+
+def test_an_orthorhombic_x_is_along_the_first_axis_whatever_its_length():
+    """CRYSTAL reads its letters in the cell as it holds it. The standard tables
+    sort the axes by length; CRYSTAL does not, so a 5 × 4 × 3 Å cell's X is
+    still (½,0,0)."""
+    table = convention.points_for(_primitive_orthorhombic_by_length((5.0, 4.0, 3.0)))
+    assert table["X"] == pytest.approx((.5, 0, 0))
+    assert table["Z"] == pytest.approx((0, 0, .5))
+
+
+def _a_centred_primitive() -> Structure:
+    """CRYSTAL's primitive cell of an A-centred orthorhombic crystal (Amm2):
+    the non-centred axis first."""
+    a, b, c = 2.57605, 8.23369, 4.57247
+    cell = [[a, 0, 0], [0, b / 2, c / 2], [0, -b / 2, c / 2]]
+    return Structure.from_ase(Atoms("H", cell=cell, pbc=True))
+
+
+def test_an_a_centred_cell_gets_one_letter_for_each_point():
+    """CRYSTAL's base-centred table is written for the C setting. As it stands
+    in an A-centred cell, S (0,½,0) and Z (0,0,½) are one point, and Z's own,
+    along the non-centred axis, has no letter."""
+    structure = _a_centred_primitive()
+    table = convention.points_for(structure)
+    rotations = convention.reciprocal_rotations(structure)
+    assert set(table) == {"G", "S", "T", "R", "Y", "Z"}
+    assert convention.same_point(table["Z"], (.5, 0, 0), rotations)
+    assert convention.same_point(table["S"], (0, .5, 0), rotations)
+    assert convention.same_point(table["S"], (0, 0, .5), rotations)
+    labels = list(table.values())
+    assert not any(convention.same_point(one, other, rotations)
+                   for index, one in enumerate(labels) for other in labels[index + 1:])
+
+
+def test_a_tetragonal_cell_with_its_fourfold_axis_first_names_that_axis_z():
+    """A 2 × 1 × 1 supercell of a cubic crystal. CRYSTAL's table as it stands
+    would make X (0,½,0) and Z (0,0,½) one point; Z is the point along the
+    fourfold axis, which here is the first."""
+    structure = _primitive_orthorhombic_by_length((6.0, 3.0, 3.0))
+    table = convention.points_for(structure)
+    rotations = convention.reciprocal_rotations(structure)
+    assert convention.same_point(table["Z"], (.5, 0, 0), rotations)
+    assert convention.same_point(table["X"], (0, .5, 0), rotations)
 
 
 def test_a_slab_keeps_its_two_dimensional_names():

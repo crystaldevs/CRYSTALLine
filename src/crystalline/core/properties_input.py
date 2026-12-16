@@ -67,7 +67,7 @@ class BandOptions:
 
     enabled: bool = False
     title: str = "Band structure"
-    # (start, end) pairs in fractional reciprocal coordinates.
+    # (start, end) pairs, in the reciprocal basis of the cell CRYSTAL holds.
     segments: Tuple[Tuple[Tuple[float, float, float], Tuple[float, float, float]], ...] = ()
     labels: Tuple[Tuple[str, str], ...] = ()   # for the comment line only
     # The conventional path when no segments are given. Set it to False to say
@@ -208,6 +208,10 @@ def band_path(structure: Structure) -> Tuple[List[Tuple[str, str]], List[Tuple[t
     the fractional endpoints. Raises :class:`PropertiesInputError` rather than
     guessing when the lattice cannot be classified, because a wrong path is a
     band structure of the wrong crystal and looks perfectly plausible.
+
+    Literal about the cell it is given: the endpoints are in *this* structure's
+    reciprocal basis. A deck's path has to be asked of the cell CRYSTAL holds
+    the crystal in (:mod:`crystalline.core.crystal_cell`).
     """
     if not structure.is_periodic:
         raise PropertiesInputError("A band structure needs a periodic structure.")
@@ -221,35 +225,7 @@ def band_path(structure: Structure) -> Tuple[List[Tuple[str, str]], List[Tuple[t
             # coordinates that depend on the cell.
             return _writable_points_path(structure)
         return labels, segments
-    try:
-        from pymatgen.io.ase import AseAtomsAdaptor
-        from pymatgen.symmetry.bandstructure import HighSymmKpath
-
-        pmg = AseAtomsAdaptor.get_structure(structure.to_ase())
-        kpath = HighSymmKpath(pmg)
-        points = kpath.kpath["kpoints"]
-        walks = kpath.kpath["path"]
-    except Exception as exc:  # noqa: BLE001 - surfaced with what to do instead
-        raise PropertiesInputError(
-            f"Could not work out the high-symmetry path for this lattice ({exc}). "
-            f"Enter the path by hand, or run the band structure on the "
-            f"conventional cell."
-        ) from exc
-
-    labels: List[Tuple[str, str]] = []
-    segments: List[Tuple[tuple, tuple]] = []
-    # pymatgen names the corners after the standard tables; CRYSTAL's own names
-    # for them are what its input and output speak, so a corner it names is
-    # named its way.
-    named = _crystal_namer(structure)
-    for walk in walks:
-        for start, end in zip(walk, walk[1:]):
-            first, second = points[start], points[end]
-            labels.append((named(first, _tidy_label(start)),
-                           named(second, _tidy_label(end))))
-            segments.append((tuple(first), tuple(second)))
-    if not segments:
-        raise PropertiesInputError("The high-symmetry path came back empty.")
+    named, segments = _standard_path(structure)
     try:
         band_shrink(segments)
     except PropertiesInputError:
@@ -258,6 +234,12 @@ def band_path(structure: Structure) -> Tuple[List[Tuple[str, str]], List[Tuple[t
         # parameters — 0.411306 for a monoclinic one — and CRYSTAL reads a path
         # as whole numbers over a shrinking factor, which cannot express them.
         return _crystal_points_path(structure)
+    # pymatgen names the corners after the standard tables; CRYSTAL's own names
+    # for them are what its input and output speak, so a corner it names is
+    # named its way.
+    name = _crystal_namer(structure)
+    labels = [(name(start, first), name(end, second))
+              for (first, second), (start, end) in zip(named, segments)]
     return labels, segments
 
 
@@ -269,28 +251,69 @@ def band_path_kind(structure: Structure) -> str:
     """
     if not structure.is_periodic:
         return "standard"
-    if int(sum(bool(p) for p in structure.pbc)) in (1, 2):
-        try:
-            band_shrink(_reduced_band_path(structure)[1])
-        except PropertiesInputError:
-            return "points"
-        except Exception:  # noqa: BLE001 - the note falls back to the usual wording
-            return "standard"
+    reduced = int(sum(bool(p) for p in structure.pbc)) in (1, 2)
+    try:
+        segments = (_reduced_band_path if reduced else _standard_path)(structure)[1]
+    except Exception:  # noqa: BLE001 - the note falls back to the usual wording
         return "standard"
     try:
-        from pymatgen.io.ase import AseAtomsAdaptor
-        from pymatgen.symmetry.bandstructure import HighSymmKpath
-
-        kpath = HighSymmKpath(AseAtomsAdaptor.get_structure(structure.to_ase()))
-        points = kpath.kpath["kpoints"]
-        segments = [(tuple(points[start]), tuple(points[end]))
-                    for walk in kpath.kpath["path"] for start, end in zip(walk, walk[1:])]
         band_shrink(segments)
     except PropertiesInputError:
         return "points"
-    except Exception:  # noqa: BLE001 - the note falls back to the usual wording
-        return "standard"
     return "standard"
+
+
+def _standard_path(structure: Structure):
+    """pymatgen's path for the lattice, ``(labels, segments)``, in this cell's basis.
+
+    pymatgen gives it in the standard primitive cell, which is a choice of axes
+    of its own, so every point is carried over. A supercell has a lattice of
+    its own, which is not the one its atoms repeat with: there the path is the
+    one of the bare lattice, whose zone is the zone the run's k-points are in.
+    """
+    from ase import Atoms
+
+    from crystalline.core.brillouin import basis_change
+
+    bare = Structure.from_ase(Atoms("H", cell=structure.cell, pbc=True))
+    kpath = change = None
+    try:
+        for crystal in (structure, bare):
+            kpath, standard = _pymatgen_path(crystal)
+            change = basis_change(structure, standard) if kpath else None
+            if change is not None:
+                break
+    except Exception as exc:  # noqa: BLE001 - surfaced with what to do instead
+        raise PropertiesInputError(
+            f"Could not work out the high-symmetry path for this lattice ({exc}). "
+            f"Enter the path by hand, or run the band structure on the "
+            f"conventional cell."
+        ) from exc
+    if change is None:
+        # Axes too far from the standard ones to be related: the named points,
+        # which are found in the cell itself, are still a path.
+        return _crystal_points_path(structure)
+
+    points = {label: tuple(float(v) for v in np.asarray(point, dtype=float) @ change + 0.0)
+              for label, point in kpath["kpoints"].items()}
+    labels: List[Tuple[str, str]] = []
+    segments: List[Tuple[tuple, tuple]] = []
+    for walk in kpath["path"]:
+        for start, end in zip(walk, walk[1:]):
+            labels.append((_tidy_label(start), _tidy_label(end)))
+            segments.append((points[start], points[end]))
+    if not segments:
+        raise PropertiesInputError("The high-symmetry path came back empty.")
+    return labels, segments
+
+
+def _pymatgen_path(structure: Structure):
+    """``(kpath, cell)``: pymatgen's points and walks, and the cell they are in."""
+    from pymatgen.io.ase import AseAtomsAdaptor
+    from pymatgen.symmetry.bandstructure import HighSymmKpath
+
+    path = HighSymmKpath(AseAtomsAdaptor.get_structure(structure.to_ase()))
+    return path.kpath, Structure.from_ase(AseAtomsAdaptor.get_atoms(path.prim))
 
 
 def _label_table(structure: Structure) -> dict:
@@ -303,11 +326,11 @@ def _label_table(structure: Structure) -> dict:
     from crystalline.core import crystal_points as convention
 
     if int(sum(bool(flag) for flag in structure.pbc)) == 2:
-        from crystalline.core.brillouin import special_points, zone_lattice
+        from crystalline.core.brillouin import special_points
 
         # Γ included: it is a corner of most paths, and CRYSTAL calls it G
         # whatever the lattice.
-        return dict(special_points(zone_lattice(structure)))
+        return dict(special_points(structure))
     return dict(convention.points_for(structure))
 
 
@@ -320,11 +343,11 @@ def _writable_points_path(structure: Structure):
     — are kept, and those that depend on the cell's angle are dropped, because
     a path is written as whole numbers over a shrinking factor or not at all.
     """
-    from crystalline.core.brillouin import special_points, zone_lattice
+    from crystalline.core.brillouin import special_points
 
     origin = (0.0, 0.0, 0.0)
     labels, segments = [], []
-    for label, point in special_points(zone_lattice(structure)).items():
+    for label, point in special_points(structure).items():
         if label == "G":
             continue
         try:
@@ -496,9 +519,17 @@ def band_shrink(segments: Sequence[Tuple[tuple, tuple]]) -> int:
 
 # ── the deck ──────────────────────────────────────────────────────────────
 def build_properties_input(
-    structure: Structure, spec: Optional[PropertiesSpec] = None
+    structure: Structure, spec: Optional[PropertiesSpec] = None,
+    held: Optional[Structure] = None,
 ) -> str:
-    """Render a ``.d3`` deck. Raises :class:`PropertiesInputError` if it can't."""
+    """Render a ``.d3`` deck. Raises :class:`PropertiesInputError` if it can't.
+
+    ``held`` is the cell CRYSTAL has the crystal in, which a band path's
+    endpoints are fractions of — those of ``spec.band.segments`` included. By
+    default, the one :func:`~crystalline.core.crystal_cell.cell_of_run` finds.
+    """
+    from crystalline.core.crystal_cell import cell_of_run
+
     spec = spec or PropertiesSpec()
     asked = [spec.band.enabled, spec.doss.enabled, spec.orbitals.enabled,
              spec.charge_density.enabled, spec.potential.enabled,
@@ -512,7 +543,7 @@ def build_properties_input(
     # manual is explicit that NEWK must precede DOSS and that BAND has to come
     # before NEWK, or the run stops with "NEWK MUST BE CALLED BEFORE DOSS".
     if spec.band.enabled:
-        lines += _band_lines(structure, spec.band)
+        lines += _band_lines(structure, held or cell_of_run(structure), spec.band)
     # NEWK is written whatever else was asked for. It is the first step of
     # essentially every properties run — it computes the eigenvectors the rest
     # read — and a deck without it silently gives whatever the SCF left behind.
@@ -665,7 +696,7 @@ def _newk_lines(structure: Structure, opts: NewkOptions) -> List[str]:
             f"{1 if opts.fermi else 0} {int(opts.printing)}"]
 
 
-def _band_lines(structure: Structure, opts: BandOptions) -> List[str]:
+def _band_lines(structure: Structure, held: Structure, opts: BandOptions) -> List[str]:
     segments = list(opts.segments)
     labels = list(opts.labels)
     if not segments:
@@ -674,7 +705,7 @@ def _band_lines(structure: Structure, opts: BandOptions) -> List[str]:
                 "No band path chosen. Build one on the Brillouin zone with the "
                 "path builder, or ask for the conventional path for this lattice."
             )
-        labels, segments = band_path(structure)
+        labels, segments = band_path(held)
     shrink = opts.shrink if opts.shrink is not None else band_shrink(segments)
     last = opts.last_band if opts.last_band is not None else _band_ceiling(structure)
     if last < opts.first_band:
@@ -695,7 +726,7 @@ def _band_lines(structure: Structure, opts: BandOptions) -> List[str]:
     # reads, and the names say which corners they are — for whoever opens the
     # deck later, and for this app, which reads them back to label the axis of
     # a plot whose data file records only coordinates.
-    written = _crystal_names(structure, segments)
+    written = _crystal_names(held, segments)
     for index, (start, end) in enumerate(segments):
         numbers = " ".join(str(_to_integer(v, shrink)) for v in (*start, *end))
         pair = written[index]

@@ -309,6 +309,56 @@ def special_points(structure: Structure) -> Dict[str, Tuple[float, float, float]
         return {}
 
 
+# How far, in whole cells, the vectors of one primitive cell are looked for as
+# combinations of another's. Two reasonably reduced cells of one lattice are
+# within a cell or two of each other; three is margin.
+_BASIS_RANGE = 3
+
+
+def basis_change(structure: Structure, lattice: Structure) -> Optional[np.ndarray]:
+    """The matrix taking ``lattice``'s fractional reciprocal coordinates to ``structure``'s.
+
+    Both are primitive cells of one lattice, the second possibly turned in
+    space, so each of its vectors is a whole-number combination of the first's:
+    ``A_lattice = M A_structure``, up to that turn. ``M`` is found from the
+    lengths and angles alone, which the turn leaves as they are, and a point
+    at ``f`` in the second's reciprocal basis is at ``f M⁻ᵀ`` in the first's.
+    ``None`` if no such ``M`` is found.
+
+    A lattice's own symmetry gives several, which lead to equivalent points.
+    The one kept leaves the axes as they are where it can, and the coordinates
+    positive where it cannot.
+    """
+    own = np.asarray(structure.cell, dtype=float)
+    other = np.asarray(lattice.cell, dtype=float)
+    metric, target = own @ own.T, other @ other.T
+    # Relative to the vectors compared: a slab's formal axis is 500 Å long.
+    scale = np.sqrt(np.outer(np.diag(target), np.diag(target)))
+    tolerance = 1e-3 * scale
+    steps = np.arange(-_BASIS_RANGE, _BASIS_RANGE + 1)
+    combinations = np.array(np.meshgrid(steps, steps, steps, indexing="ij")).reshape(3, -1).T
+    lengths = np.einsum("ij,jk,ik->i", combinations, metric, combinations)
+    rows = [combinations[np.abs(lengths - target[i, i]) < tolerance[i, i]] for i in range(3)]
+    found = []
+    for first in rows[0]:
+        for second in rows[1]:
+            if abs(first @ metric @ second - target[0, 1]) > tolerance[0, 1]:
+                continue
+            for third in rows[2]:
+                matrix = np.array([first, second, third], dtype=float)
+                misfit = float(np.max(np.abs(matrix @ metric @ matrix.T - target) / scale))
+                if misfit < 1e-3 and abs(abs(np.linalg.det(matrix)) - 1.0) < 1e-6:
+                    found.append((misfit, np.linalg.inv(matrix).T))
+    if not found:
+        return None
+    # Two axes of nearly one length match either way round, so the choice is
+    # only among the matches as good as the best.
+    best = min(misfit for misfit, _change in found)
+    return min((change for misfit, change in found if misfit <= best + 1e-5),
+               key=lambda change: (int(np.sum(change < -1e-9)), float(np.sum(np.abs(change))),
+                                   float(np.sum(np.abs(change - np.eye(3))))))
+
+
 def display_label(label: str) -> str:
     """``G`` -> ``Γ``, for anything a person reads.
 
@@ -363,6 +413,7 @@ def nearest_special_point(
 
 
 __all__ = [
+    "basis_change",
     "CONVENTIONAL",
     "PRIMITIVE",
     "brillouin_zone",

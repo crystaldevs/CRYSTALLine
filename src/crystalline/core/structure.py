@@ -24,6 +24,7 @@ ChangeListener = Callable[["Structure"], None]
 
 
 REDUCED_SYMMETRY_KEY = "crystalline_reduced_symmetry"
+RUN_CELL_KEY = "crystalline_run_cell"
 
 
 class Structure:
@@ -62,6 +63,20 @@ class Structure:
         """
         self._atoms = atoms.copy()
         self._notify()
+
+    # ── the cell of the CRYSTAL run it came from ────────────────────────
+    @property
+    def run_cell(self) -> Optional[np.ndarray]:
+        """The cell CRYSTAL held this crystal in, or ``None`` if no run of its is
+        behind it.
+
+        Read from the output, and not always the cell on screen: the
+        conventional cell or a supercell may be drawn instead. A ``.d3`` works
+        on the run's wavefunction, so its k-points are in this cell's basis.
+        Kept in ``atoms.info`` for the same reason as the reduced symmetry.
+        """
+        cell = self._atoms.info.get(RUN_CELL_KEY)
+        return None if cell is None else np.asarray(cell, dtype=float)
 
     # ── a deliberately lowered symmetry ─────────────────────────────────
     #
