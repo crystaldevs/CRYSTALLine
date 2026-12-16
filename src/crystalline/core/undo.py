@@ -1,117 +1,223 @@
-"""A tiny, snapshot-based undo history — Qt-free so it can be unit-tested.
+"""An undo history that keeps every branch — Qt-free so it can be unit-tested.
 
-The GUI records a snapshot of the shown structure after every edit; this class
-tracks which prior snapshot each edit can fall back to. It is deliberately
-agnostic about *what* a snapshot is (the app uses ``ase.Atoms`` copies): it only
-stores and hands them back.
+The GUI records a snapshot of what is on screen after every change; this class
+keeps them as a tree. It is deliberately agnostic about *what* a snapshot is: it
+only stores and hands them back.
 
 Model
 -----
-``baseline`` is the state as of the last :meth:`record`. When the next edit calls
-:meth:`record` with the new state, the old baseline becomes undoable (pushed on
-the stack) and the new state becomes the baseline. :meth:`undo` pops the last
-baseline and makes it current again. :meth:`reset` starts a fresh timeline (used
-when the structure is replaced wholesale — a file load or cell-view change).
+Each recorded state is a :class:`Step`. The *current* step is the state on
+screen. :meth:`record` adds a child of the current step and moves to it;
+:meth:`undo` moves to the parent, :meth:`redo` to the child last visited. A new
+change made after an undo starts a new branch beside the old one, and the old
+one stays reachable: :meth:`go_to` moves to any step. :meth:`reset` starts a
+fresh tree (a file load).
+
+Steps carry a ``label`` for the History panel, and a ``merge`` key: a change
+recorded with the same key as the step just recorded, soon enough after it,
+updates that step rather than adding another, so a slider dragged in several
+pulls is one step.
 """
 
 from __future__ import annotations
 
-from typing import Any, List, Optional
+import itertools
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable, Hashable, Iterator, List, Optional
+
+#: Changes recorded with the same merge key this close together are one step.
+MERGE_WINDOW = 2.0
+
+
+@dataclass
+class Step:
+    """One state in the tree."""
+
+    id: int
+    snapshot: Any
+    label: str
+    parent: Optional["Step"]
+    created: float
+    merge: Optional[Hashable] = None
+    children: List["Step"] = field(default_factory=list)
+    # The child :meth:`UndoHistory.redo` goes to: the one last visited.
+    active: Optional["Step"] = None
+
+    @property
+    def depth(self) -> int:
+        n, step = 0, self.parent
+        while step is not None:
+            n, step = n + 1, step.parent
+        return n
 
 
 class UndoHistory:
-    """A bounded stack of edit snapshots.
+    """A bounded tree of snapshots.
 
     Parameters
     ----------
     limit:
-        Maximum number of undo steps kept; older ones are dropped.
+        The most steps kept besides the first. Past it the oldest branch tip
+        off the current path goes first, then the oldest step of the path.
+    clock:
+        Seconds, for merging; ``time.monotonic`` unless a test supplies one.
     """
 
-    def __init__(self, limit: int = 100) -> None:
+    def __init__(self, limit: int = 200, clock: Callable[[], float] = time.monotonic) -> None:
         if limit < 1:
             raise ValueError("undo limit must be >= 1")
         self._limit = limit
-        self._stack: List[Any] = []       # past states (undo)
-        self._redo: List[Any] = []        # future states (redo), newest last
-        self._baseline: Optional[Any] = None
+        self._clock = clock
+        self._ids = itertools.count()
+        self._root: Optional[Step] = None
+        self._current: Optional[Step] = None
+        self._last_recorded: Optional[Step] = None
+        self._size = 0
 
-    def reset(self, snapshot: Optional[Any]) -> None:
-        """Drop all history and (re)baseline to ``snapshot``."""
-        self._stack = []
-        self._redo = []
-        self._baseline = snapshot
+    # ── building ────────────────────────────────────────────────────────
+    def reset(self, snapshot: Optional[Any], label: str = "Opened") -> None:
+        """Drop all history and start again from ``snapshot`` (``None``: empty)."""
+        self._root = self._current = self._last_recorded = None
+        self._size = 0
+        if snapshot is not None:
+            self._root = self._current = self._new(snapshot, label, None, None)
 
-    def record(self, snapshot: Any) -> None:
-        """Note that an edit produced ``snapshot``; the prior state becomes undoable.
+    def record(self, snapshot: Any, label: str = "", merge: Optional[Hashable] = None) -> None:
+        """Note that a change produced ``snapshot``; the state before it stays reachable.
 
-        A fresh edit invalidates any redo timeline (you can't redo past a new
-        branch), so the redo stack is cleared.
+        With ``merge`` equal to that of the step just recorded, made less than
+        :data:`MERGE_WINDOW` seconds ago and still the current step with nothing
+        after it, the change is folded into that step instead.
         """
-        if self._baseline is not None:
-            self._stack.append(self._baseline)
-            if len(self._stack) > self._limit:
-                self._stack.pop(0)  # forget the oldest step
-        self._baseline = snapshot
-        self._redo = []
+        if self._current is None:
+            self.reset(snapshot, label or "Opened")
+            return
+        now = self._clock()
+        step = self._current
+        if (merge is not None and step is self._last_recorded and step.merge == merge
+                and not step.children and step.parent is not None
+                and now - step.created < MERGE_WINDOW):
+            step.snapshot = snapshot
+            step.created = now
+            return
+        child = self._new(snapshot, label, step, merge)
+        step.children.append(child)
+        step.active = child
+        self._current = self._last_recorded = child
+        self._prune()
 
     def rebase(self, snapshot: Any) -> None:
         """Make ``snapshot`` the current state without adding a step.
 
         For a change that should not be undoable in itself, but which the steps
-        recorded after it have to be measured against. The past stays where it
-        is: only the baseline moves.
+        recorded after it have to be measured against.
         """
-        self._baseline = snapshot
+        if self._current is None:
+            self.reset(snapshot)
+        else:
+            self._current.snapshot = snapshot
 
+    def _new(self, snapshot, label, parent, merge) -> Step:
+        self._size += 1
+        return Step(next(self._ids), snapshot, label, parent, self._clock(), merge)
+
+    def _prune(self) -> None:
+        """Forget the oldest steps while there are more than the limit allows."""
+        while self._size > self._limit + 1:
+            path = set(map(id, self.path()))
+            tips = [s for s in self.steps() if not s.children and id(s) not in path]
+            if tips:
+                oldest = min(tips, key=lambda s: s.id)
+                parent = oldest.parent
+                parent.children.remove(oldest)
+                if parent.active is oldest:
+                    parent.active = parent.children[-1] if parent.children else None
+            else:
+                # Everything left is the path itself: the first step goes.
+                old = self._root
+                self._root = old.active if old.active is not None else old.children[0]
+                self._root.parent = None
+            self._size -= 1
+
+    # ── moving ──────────────────────────────────────────────────────────
     @property
     def baseline(self) -> Optional[Any]:
-        """The state as of the last :meth:`record`, :meth:`undo` or :meth:`reset`.
+        """The snapshot of the current step.
 
         Exposed so a caller can tell a real change from a rebuild that produced
-        the state already held, and skip recording an undo step that would put
-        nothing back.
+        the state already held, and skip recording a step that puts nothing back.
         """
-        return self._baseline
+        return None if self._current is None else self._current.snapshot
+
+    @property
+    def current(self) -> Optional[Step]:
+        return self._current
 
     def can_undo(self) -> bool:
-        return bool(self._stack)
+        return self._current is not None and self._current.parent is not None
 
     def can_redo(self) -> bool:
-        return bool(self._redo)
+        return self._current is not None and bool(self._current.children)
 
     def undo(self) -> Optional[Any]:
-        """Pop and return the snapshot to restore, or ``None`` if nothing to undo.
-
-        The current baseline is pushed onto the redo stack so the undo can be
-        redone; the restored snapshot becomes the new baseline (restoring it must
-        not be recorded again as a fresh edit).
-        """
-        if not self._stack:
+        """Move to the parent step; its snapshot, or ``None`` if there is none."""
+        if not self.can_undo():
             return None
-        if self._baseline is not None:
-            self._redo.append(self._baseline)
-        snapshot = self._stack.pop()
-        self._baseline = snapshot
-        return snapshot
+        parent = self._current.parent
+        parent.active = self._current
+        self._current = parent
+        return parent.snapshot
 
     def redo(self) -> Optional[Any]:
-        """Pop and return the snapshot to re-apply, or ``None`` if nothing to redo.
-
-        The current baseline goes back onto the undo stack; the popped snapshot
-        becomes the new baseline. Restoring it must not be recorded as an edit.
-        """
-        if not self._redo:
+        """Move to the child last visited; its snapshot, or ``None`` if there is none."""
+        if not self.can_redo():
             return None
-        if self._baseline is not None:
-            self._stack.append(self._baseline)
-        snapshot = self._redo.pop()
-        self._baseline = snapshot
-        return snapshot
+        step = self._current.active or self._current.children[-1]
+        self._current = step
+        return step.snapshot
+
+    def go_to(self, step_id: int) -> Optional[Any]:
+        """Move to the step ``step_id``, on any branch; its snapshot.
+
+        ``None`` if there is no such step. Every step on the way down to it
+        remembers the way, so :meth:`redo` from an ancestor follows it.
+        """
+        target = self.find(step_id)
+        if target is None:
+            return None
+        step = target
+        while step.parent is not None:
+            step.parent.active = step
+            step = step.parent
+        self._current = target
+        return target.snapshot
+
+    # ── reading ─────────────────────────────────────────────────────────
+    def steps(self) -> Iterator[Step]:
+        """Every step, parents before children, siblings oldest first."""
+        if self._root is None:
+            return
+        stack = [self._root]
+        while stack:
+            step = stack.pop()
+            yield step
+            stack.extend(reversed(step.children))
+
+    def find(self, step_id: int) -> Optional[Step]:
+        return next((s for s in self.steps() if s.id == step_id), None)
+
+    def path(self) -> List[Step]:
+        """The steps from the first to the current one."""
+        out, step = [], self._current
+        while step is not None:
+            out.append(step)
+            step = step.parent
+        return out[::-1]
 
     def __len__(self) -> int:
-        """Number of available undo steps."""
-        return len(self._stack)
+        """How many times :meth:`undo` can go back from here."""
+        return 0 if self._current is None else self._current.depth
 
 
-__all__ = ["UndoHistory"]
+__all__ = ["MERGE_WINDOW", "Step", "UndoHistory"]

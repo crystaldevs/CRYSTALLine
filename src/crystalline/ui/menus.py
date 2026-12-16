@@ -501,6 +501,23 @@ def _build_view_menu(window) -> None:
     display_action.triggered.connect(window._show_display_panel)
     view_menu.addAction(display_action)
 
+    polyhedra = view_menu.addMenu("Polyhedra")
+    for text, slot, tip in (
+        ("Around Selected Atoms Only", window._polyhedra_around_selection,
+         "Draw polyhedra only around the atoms selected now"),
+        ("Add Selected Atoms", window._polyhedra_add_selection,
+         "Draw polyhedra around the selected atoms as well"),
+        ("Remove Selected Atoms", window._polyhedra_remove_selection,
+         "Draw no polyhedra around the selected atoms"),
+        ("Around All Atoms", window._polyhedra_around_all,
+         "Draw polyhedra around every atom with enough neighbours"),
+    ):
+        action = QAction(text, window)
+        action.setToolTip(tip)
+        action.triggered.connect(slot)
+        polyhedra.addAction(action)
+    polyhedra.setToolTipsVisible(True)
+
     # The panels are put away and brought back from here, and only from here:
     # the docks are fixed in place and carry no × of their own, by design
     # (``MainWindow._dock``).

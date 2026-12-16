@@ -28,6 +28,7 @@ _DOCKS = (
     ("_info_dock", Qt.LeftDockWidgetArea),
     ("_display_dock", Qt.LeftDockWidgetArea),
     ("_geometry_dock", Qt.LeftDockWidgetArea),
+    ("_history_dock", Qt.LeftDockWidgetArea),
     ("_symmetry_dock", Qt.LeftDockWidgetArea),
     ("_phonon_dock", Qt.RightDockWidgetArea),
     ("_plot_dock", Qt.BottomDockWidgetArea),
@@ -76,6 +77,13 @@ class _StubWindow(QMainWindow):
     def _previous_tab(self) -> None:
         pass
 
+    # Nor any atoms to draw polyhedra around.
+    def _polyhedra_around_selection(self) -> None:
+        pass
+
+    _polyhedra_add_selection = _polyhedra_remove_selection = _polyhedra_around_all = (
+        _polyhedra_around_selection)
+
 
 def _window(qapp):
     window = _StubWindow()
@@ -87,7 +95,7 @@ def test_every_panel_has_a_menu_entry(qapp):
     window = _window(qapp)
 
     assert list(window._panel_actions) == [
-        "Info", "Display", "Geometry", "Point symmetry", "Phonons", "Plots"
+        "Info", "Display", "Geometry", "Undo Tree", "Point symmetry", "Phonons", "Plots"
     ]
     assert all(action.isCheckable() for action in window._panel_actions.values())
 

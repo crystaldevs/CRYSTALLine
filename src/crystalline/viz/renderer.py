@@ -374,6 +374,9 @@ class StructureRenderer:
         self._polyhedra_edge_mesh = None
         self._polyhedra_follow = None         # (atom index, offset) per hull vertex
         self._polyhedra_edge_follow = None
+        # The atoms polyhedra are drawn around, by index into the atoms shown;
+        # ``None`` for every atom with enough neighbours.
+        self._polyhedra_centres = None
         self._label_actor = None
         self._arrow_actor = None
         # The ambient-occlusion radius the plotter's render pass is set to, 0
@@ -1469,6 +1472,33 @@ class StructureRenderer:
         """The labels' colour: the one chosen, or whichever reads on the background."""
         return self._settings.atom_label_color or _readable_on(self._settings.background_color)
 
+    @property
+    def polyhedra_centres(self):
+        """The atoms polyhedra are drawn around, or ``None`` for all of them."""
+        return self._polyhedra_centres
+
+    def set_polyhedra_centres(self, centres, redraw: bool = True) -> None:
+        """Draw polyhedra only around the atoms ``centres`` (indices), or ``None`` for all.
+
+        ``redraw=False`` for a change that a redraw of the atoms is about to
+        follow anyway, an undo putting the atoms back.
+        """
+        centres = None if centres is None else tuple(sorted({int(i) for i in centres}))
+        if centres == self._polyhedra_centres:
+            return
+        self._polyhedra_centres = centres
+        if not redraw or self._structure is None:
+            return
+        for actor in (self._polyhedra_actor, self._polyhedra_edge_actor):
+            if actor is not None:
+                self.plotter.remove_actor(actor, render=False)
+        self._polyhedra_actor = self._polyhedra_edge_actor = None
+        self._polyhedra_mesh_obj = self._polyhedra_edge_mesh = None
+        self._polyhedra_follow = self._polyhedra_edge_follow = None
+        if self._settings.show_polyhedra and self._adp_actor is None:
+            self._draw_polyhedra()
+        self.plotter.render()
+
     def _draw_polyhedra(self) -> None:
         """Draw coordination polyhedra (convex hull of each cation's ligands).
 
@@ -2525,7 +2555,10 @@ class StructureRenderer:
         if not found:   # none, or still being worked out
             return None
 
-        shown = replicate_polyhedra(found, analysis.cell, self._positions, self._numbers)
+        shown = replicate_polyhedra(found, analysis.cell, self._positions, self._numbers,
+                                    only=self._polyhedra_centres)
+        if not shown:
+            return None
         overrides = dict(self._settings.atom_colors)  # tint polyhedra by the centre's colour
         return _hull_mesh(shown, overrides)
 

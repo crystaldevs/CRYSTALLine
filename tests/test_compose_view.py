@@ -42,6 +42,9 @@ class _StubWindow:
     _update_style_box = MainWindow._update_style_box
     _compose_view = MainWindow._compose_view
 
+    def _capture_undo(self, *_args) -> None:
+        """No history here: a display change records a step on the real window."""
+
 
 def _nacl() -> Structure:
     return Structure.from_ase(bulk("NaCl", "rocksalt", a=5.64))

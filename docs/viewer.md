@@ -35,7 +35,10 @@ radii at size 1 and shadows at 1.
   the style used by VESTA. A polyhedron is drawn round each centre with 4 to 8
   ligands; with **Complete coordination at cell boundary** on, every corner of
   one is a drawn atom. Twelve-coordinated sites, such as the A site of a
-  perovskite, are left as spheres.
+  perovskite, are left as spheres. **Around → Selection** draws polyhedra
+  only around the atoms selected, and they stay when the selection changes;
+  **All** draws them around every centre again. **View → Polyhedra** also adds
+  the selected atoms to those chosen, or removes them.
 - **Thermal ellipsoids** and **Phonon arrows**: available when the output
   provides them.
 - **Measurements & symmetry**: the colours of the objects drawn by the

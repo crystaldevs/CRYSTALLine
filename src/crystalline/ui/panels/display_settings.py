@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Callable, Optional
 
 from ase.data import chemical_symbols
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -95,6 +95,10 @@ def _jmol_hex(z: int) -> str:
 
 class DisplayPanel(QWidget):
     """Edit :class:`RenderSettings` in a dock and stream changes back live."""
+
+    #: The polyhedra buttons: around the selected atoms only, around all again.
+    polyhedra_around_selection = Signal()
+    polyhedra_around_all = Signal()
 
     def __init__(
         self,
@@ -205,6 +209,21 @@ class DisplayPanel(QWidget):
         self._poly_edge = self._float_row(
             poly, "Edge width", settings.polyhedra_edge_width, 0.0, 6.0, 0.5)
         self._poly_edge.setToolTip("0 draws the polyhedra without an outline.")
+        around = QWidget()
+        around_layout = QHBoxLayout(around)
+        around_layout.setContentsMargins(0, 0, 0, 0)
+        self._poly_selected = QPushButton("Selection")
+        self._poly_selected.setToolTip(
+            "Draw polyhedra only around the atoms selected now.\n"
+            "The choice stays when the selection changes.")
+        self._poly_selected.clicked.connect(self.polyhedra_around_selection)
+        self._poly_all = QPushButton("All")
+        self._poly_all.setToolTip("Draw polyhedra around every atom with enough neighbours.")
+        self._poly_all.clicked.connect(self.polyhedra_around_all)
+        around_layout.addWidget(self._poly_selected)
+        around_layout.addWidget(self._poly_all)
+        around_layout.addStretch(1)
+        poly.add("Around", around)
 
         # ── Thermal ellipsoids ── (ADP; only meaningful for a run that has them)
         adp = self._group(layout, "Thermal ellipsoids", collapsed=True,

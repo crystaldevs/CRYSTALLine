@@ -85,6 +85,80 @@ def test_undo_history_respects_limit():
     assert h.undo() is None
 
 
+# ── branches ──────────────────────────────────────────────────────────────
+def test_a_change_after_an_undo_keeps_the_old_branch():
+    h = UndoHistory()
+    h.reset("s0")
+    h.record("a1", "first a")
+    h.record("a2", "second a")
+    h.undo(); h.undo()
+    h.record("b1", "first b")
+    labels = {s.label: s.id for s in h.steps()}
+    assert set(labels) == {"Opened", "first a", "second a", "first b"}
+    assert h.go_to(labels["second a"]) == "a2"
+    assert h.undo() == "a1" and h.undo() == "s0"
+    assert h.redo() == "a1", "redo follows the branch last visited"
+
+
+def test_redo_from_a_fork_takes_the_newest_branch_after_a_change():
+    h = UndoHistory()
+    h.reset("s0")
+    h.record("a1")
+    h.undo()
+    h.record("b1")
+    h.undo()
+    assert h.redo() == "b1"
+
+
+def test_go_to_an_unknown_step_changes_nothing():
+    h = UndoHistory()
+    h.reset("s0")
+    h.record("s1")
+    assert h.go_to(999) is None
+    assert h.baseline == "s1"
+
+
+def test_changes_with_the_same_merge_key_close_together_are_one_step():
+    now = [0.0]
+    h = UndoHistory(clock=lambda: now[0])
+    h.reset("s0")
+    h.record("size 1", merge="atom_scale")
+    now[0] = 0.5
+    h.record("size 2", merge="atom_scale")
+    assert len(h) == 1 and h.baseline == "size 2"
+    now[0] = 10.0
+    h.record("size 3", merge="atom_scale")   # long after: a step of its own
+    assert len(h) == 2
+    now[0] = 10.5
+    h.record("colour", merge="atom_colors")  # another control: its own step
+    assert len(h) == 3
+
+
+def test_a_merge_never_folds_into_a_step_returned_to():
+    now = [0.0]
+    h = UndoHistory(clock=lambda: now[0])
+    h.reset("s0")
+    h.record("size 1", merge="atom_scale")
+    h.record("other")
+    h.undo()
+    h.record("size 2", merge="atom_scale")
+    assert h.baseline == "size 2" and len(h) == 2
+    assert h.undo() == "size 1", "the step that was undone to is untouched"
+
+
+def test_the_limit_drops_old_side_branches_before_the_path():
+    h = UndoHistory(limit=3)
+    h.reset("s0")
+    h.record("side")
+    h.undo()
+    for s in ("p1", "p2", "p3"):
+        h.record(s)
+    labels = [s.snapshot for s in h.steps()]
+    assert "side" not in labels and labels[0] == "s0"
+    h.record("p4")
+    assert [s.snapshot for s in h.path()] == ["p1", "p2", "p3", "p4"]
+
+
 class _UndoHarness:
     """Replicates MainWindow's undo wiring against a Structure (no Qt)."""
 
@@ -193,6 +267,11 @@ class _ViewHarness:
     _set_supercell = MainWindow._set_supercell
     _set_cell_view = MainWindow._set_cell_view
     _note_edited = MainWindow._note_edited
+    _carry_polyhedra_centres = MainWindow._carry_polyhedra_centres
+    _display_settings = MainWindow._display_settings
+    _rebase_display = MainWindow._rebase_display
+    _unrecorded_display = MainWindow._unrecorded_display
+    _polyhedra_centres = None
 
     def __init__(self, source: Structure) -> None:
         from crystalline.core.cells import CellView
