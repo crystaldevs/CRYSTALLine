@@ -428,9 +428,9 @@ def tick_coordinates(label) -> Optional[Tuple[float, float, float]]:
 def name_ticks(ticks: Sequence[str], structure=None) -> List[str]:
     """Names for the path's corners: Γ, X, W… where they can be worked out.
 
-    Matched against the loaded structure's special points in its primitive
-    reciprocal basis — the basis CRYSTAL writes a band path in — so the names
-    are the ones the path builder shows. A corner that matches nothing, or a
+    Matched against the special points of the loaded structure's own cell,
+    which is the cell CRYSTAL held it in and wrote the path's coordinates
+    about, under the letters CRYSTAL gives them. A corner that matches nothing, or a
     file with no structure to match against, keeps the coordinates it came
     with: a wrong name is worse than an honest coordinate.
     """
@@ -438,13 +438,12 @@ def name_ticks(ticks: Sequence[str], structure=None) -> List[str]:
     if structure is None:
         return cleaned
     try:
-        from crystalline.core.brillouin import display_label, special_points, zone_lattice
+        from crystalline.core.brillouin import display_label, special_points
 
         from crystalline.core.crystal_points import reciprocal_rotations, same_point
 
-        lattice = zone_lattice(structure)
-        points = special_points(lattice)
-        rotations = reciprocal_rotations(lattice)
+        points = special_points(structure)
+        rotations = reciprocal_rotations(structure)
     except Exception:  # noqa: BLE001 - no names is a usable answer
         return cleaned
     named = []

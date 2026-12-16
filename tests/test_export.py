@@ -264,7 +264,7 @@ def test_a_capture_reads_the_frame_it_drew_not_the_screen(nacl):
     the a/b/c gizmo ragged in an exported image."""
     import inspect
 
-    source = inspect.getsource(export.capture_view)
+    source = inspect.getsource(export._read_window)
     assert "ReadFrontBufferOff()" in source
     assert "ReadFrontBufferOn" not in source
     assert "FixBoundaryOn()" in source          # no seams where the tiles meet
@@ -378,3 +378,60 @@ def test_a_native_crash_leaves_a_stack_behind():
     assert "_leave_a_trace_on_a_native_crash()" in inspect.getsource(entry.main)
     entry._leave_a_trace_on_a_native_crash()
     assert faulthandler.is_enabled()
+
+
+# ── a picture pass (ambient occlusion) in a supersampled capture ─────────
+def _shaded_view(size):
+    """A packed rock-salt block with ambient occlusion, seen as the view is."""
+    from dataclasses import replace
+
+    plotter = pv.Plotter(off_screen=True, window_size=size)
+    renderer = StructureRenderer(plotter, replace(RenderSettings(), atom_scale=1.0,
+                                                  shadows=1.0))
+    renderer.set_structure(Structure.from_ase(
+        bulk("NaCl", "rocksalt", a=5.64, cubic=True).repeat((2, 2, 2))))
+    plotter.view_isometric()
+    plotter.reset_camera()
+    return plotter
+
+
+def test_a_supersampled_capture_with_occlusion_is_the_larger_view_drawn_once():
+    """Drawn in tiles, each tile would be shaded from its own pixels alone and
+    the tiles' edges would show across the picture. Drawn once at the full
+    size, it is what a window that large shows."""
+    small, large = _shaded_view((160, 120)), _shaded_view((320, 240))
+    try:
+        supersampled = export.capture_view(small, scale=2).astype(int)
+        native = export.capture_view(large).astype(int)
+        assert supersampled.shape == native.shape
+        assert np.abs(supersampled - native).mean() < 1.0
+    finally:
+        small.close()
+        large.close()
+
+
+def test_the_view_is_handed_back_as_it_was_after_a_large_capture():
+    plotter = _shaded_view((160, 120))
+    try:
+        before = export.capture_view(plotter)
+        renderers = plotter.render_window.GetRenderers().GetNumberOfItems()
+        export.capture_view(plotter, scale=3, transparent=True)
+        assert plotter.render_window.GetRenderers().GetNumberOfItems() == renderers
+        assert plotter.renderer.GetRenderWindow() is plotter.render_window
+        assert np.array_equal(export.capture_view(plotter), before)
+    finally:
+        plotter.close()
+
+
+def test_a_capture_too_large_to_draw_whole_is_drawn_in_tiles(monkeypatch):
+    plotter = _shaded_view((160, 120))
+    try:
+        monkeypatch.setattr(export, "_WHOLE_CAPTURE_PIXELS", 160 * 120)
+        sizes = []
+        monkeypatch.setattr(plotter.render_window, "SetSize",
+                            lambda *size: sizes.append(size), raising=False)
+        image = export.capture_view(plotter, scale=2)
+        assert image.shape[:2] == (240, 320)
+        assert sizes == []                    # the window kept its size: tiles
+    finally:
+        plotter.close()

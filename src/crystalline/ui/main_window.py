@@ -164,6 +164,16 @@ _MAX_SUPERCELL_REPEAT = 99
 _SLOW_SUPERCELL_ATOMS = 20_000
 
 
+def _cell_choice(window) -> str:
+    """Which cell a deck is written in: where the window's Info panel stands."""
+    panel = getattr(window, "info_panel", None)
+    if panel is not None:
+        return panel.cell_choice()
+    from crystalline.ui import preferences
+
+    return preferences.cell_choice()
+
+
 @route_to_active_tab
 class MainWindow(QMainWindow):
     """The window: one tab per open file, docks around the tab shown.
@@ -727,6 +737,7 @@ class MainWindow(QMainWindow):
         self._update_cnm_actions()
         self._update_import_action()
         self._update_export_actions()
+        self._update_style_box()
         if getattr(self, "_edit_tool_actions", None) is not None:
             self._update_edit_actions()
         self._update_status()
@@ -2760,7 +2771,7 @@ class MainWindow(QMainWindow):
             return
         from crystalline.ui.panels.zone_picker import ZonePickerDialog
 
-        ZonePickerDialog.visualise(structure, self)
+        ZonePickerDialog.visualise(structure, self, held=self._held_cell(structure))
 
     # ── panels ──────────────────────────────────────────────────────────
     def _panel_docks(self) -> list:
@@ -2804,10 +2815,48 @@ class MainWindow(QMainWindow):
         are staged rather than drawn, so the settings change below is the single
         rebuild the user sees.
         """
+        from crystalline.viz import styles
+
         renderer = self.viewport.renderer
         if settings.adp_temperature_index != renderer.settings.adp_temperature_index:
             self._refresh_adp_tensors(settings.adp_temperature_index, redraw=False)
         renderer.set_settings(settings)
+        if styles.style_of(settings) == styles.CUSTOM:
+            self._custom_style = styles.style_fields(settings)   # what Custom brings back
+        self._update_style_box()
+
+    def _choose_style(self, key: str) -> None:
+        """Draw the tab on screen in the quick style ``key``.
+
+        Applied through the Display panel, so its controls show the style and
+        the view gets it by the route any change made there takes. Custom
+        brings back the style settings last set by hand, if there are any.
+        """
+        from crystalline.viz import styles
+
+        panel = self.display_panel
+        if panel is None:
+            return
+        current = panel.settings()
+        if key == styles.CUSTOM:
+            fields = getattr(self, "_custom_style", None)
+            if fields:
+                panel.apply(styles.with_fields(current, fields))
+        else:
+            panel.apply(styles.with_style(current, key))
+        self._update_style_box()
+
+    def _update_style_box(self) -> None:
+        """Show the quick style the tab on screen is drawn in."""
+        from crystalline.viz import styles
+
+        box = getattr(self, "_style_box", None)
+        if box is None or self.viewport is None:
+            return
+        index = box.findData(styles.style_of(self.viewport.renderer.settings))
+        blocked = box.blockSignals(True)
+        box.setCurrentIndex(index)
+        box.blockSignals(blocked)
 
     def _restore_geometry(self) -> None:
         """Discard in-app edits and rebuild the originally-loaded geometry."""
@@ -4189,14 +4238,17 @@ class MainWindow(QMainWindow):
 
         # The builder starts on the cell the Info panel is showing; changing it
         # there is for that one deck and is not remembered.
-        panel = getattr(self, "info_panel", None)
-        if panel is not None:
-            choice = panel.cell_choice()
-        else:
-            from crystalline.ui import preferences
+        InputBuilderDialog(structure, self, cell_choice=_cell_choice(self)).exec()
 
-            choice = preferences.cell_choice()
-        InputBuilderDialog(structure, self, cell_choice=choice).exec()
+    def _held_cell(self, structure: Structure) -> Structure:
+        """The cell CRYSTAL has ``structure`` in: its run's, or the one the
+        ``.d12`` built here would give."""
+        from crystalline.core.crystal_cell import cell_of_run
+        from crystalline.core.crystal_input import GeometryOptions
+
+        return cell_of_run(structure, GeometryOptions(
+            cell_setting=_cell_choice(self),
+            kept_rotations=tuple(structure.reduced_symmetry)))
 
     def _build_properties_input(self) -> None:
         """Open the PROPERTIES (``.d3``) builder for the structure as edited.
@@ -4214,7 +4266,7 @@ class MainWindow(QMainWindow):
             return
         from crystalline.ui.panels.properties_builder import PropertiesBuilderDialog
 
-        PropertiesBuilderDialog(structure, self).exec()
+        PropertiesBuilderDialog(structure, self, held=self._held_cell(structure)).exec()
 
     # ── remembered plot-dialog settings ─────────────────────────────────
     def _restore_dialog(self, dialog, key: str, state: Optional[dict] = None) -> None:

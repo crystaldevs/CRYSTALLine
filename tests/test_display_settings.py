@@ -57,6 +57,14 @@ _TWEAKED = RenderSettings(
     background_color="#444444",
     parallel_projection=False,
     show_orientation_axes=True,
+    shadows=0.6,
+    lighting="soft",
+    light_direction="left",
+    atom_radii="vdw",
+    sphere_detail=32,
+    surface_finish="glossy",
+    silhouette_width=1.5,
+    silhouette_color="#123456",
 )
 
 
@@ -402,9 +410,12 @@ def test_label_colour_follows_the_background_until_one_is_chosen(qapp):
     assert _readable_on("#15181c") in swatch.styleSheet()      # and shown as white
 
 
-def test_reset_restores_the_defaults_but_keeps_the_background(qapp):
-    """The background follows the app's light or dark appearance; a reset that
-    turned a dark viewport white would read as a fault."""
+def test_reset_restores_the_defaults_and_the_appearance_s_background(qapp):
+    """The background goes back to the app's light or dark one, not to the
+    white of the settings' default: a reset that turned a dark viewport white
+    would read as a fault. A ground the user picked goes with the rest."""
+    from crystalline.ui import theme
+
     emitted = []
     panel = DisplayPanel(_TWEAKED, emitted.append)
 
@@ -415,7 +426,9 @@ def test_reset_restores_the_defaults_but_keeps_the_background(qapp):
         if field.name in ("background_color", "adp_temperature_index", "show_adp_ellipsoids"):
             continue
         assert getattr(emitted[-1], field.name) == getattr(expected, field.name), field.name
-    assert emitted[-1].background_color == _TWEAKED.background_color
+    assert emitted[-1].background_color == theme.active_palette(qapp).scene
+    assert emitted[-1].background_color != _TWEAKED.background_color
+    assert panel.background() == emitted[-1].background_color
 
 
 def test_new_appearance_settings_reach_the_actors_without_a_rebuild():

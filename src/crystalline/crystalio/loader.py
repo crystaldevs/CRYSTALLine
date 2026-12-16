@@ -25,7 +25,7 @@ from ase import Atoms
 
 from crystalline.core.adp import ADPSet
 from crystalline.core.phonons import PhononMode, PhononModes
-from crystalline.core.structure import Structure
+from crystalline.core.structure import RUN_CELL_KEY, Structure
 
 # Lines that mark a CRYSTAL frequency (FREQCALC) run — the same header
 # CRYSTALClear itself keys on when parsing phonons.
@@ -679,7 +679,7 @@ def _out_geometry_to_ase(out, initial: bool) -> Atoms:
     """
     atoms = _pmg_to_ase(out.get_geometry(initial=initial))
     atoms.set_pbc(_out_pbc(out))
-    return _unwrap_aperiodic(atoms)
+    return _with_run_cell(_unwrap_aperiodic(atoms))
 
 
 def _out_primitive_to_ase(out, initial: bool) -> Atoms:
@@ -692,7 +692,15 @@ def _out_primitive_to_ase(out, initial: bool) -> Atoms:
     """
     atoms = _pmg_to_ase(out.get_primitive_geometry(initial=initial))
     atoms.set_pbc(_out_pbc(out))
-    return _unwrap_aperiodic(atoms)
+    return _with_run_cell(_unwrap_aperiodic(atoms))
+
+
+def _with_run_cell(atoms: Atoms) -> Atoms:
+    """``atoms`` carrying its cell as the one CRYSTAL held it in
+    (:attr:`~crystalline.core.structure.Structure.run_cell`)."""
+    if any(atoms.pbc):
+        atoms.info[RUN_CELL_KEY] = tuple(tuple(float(v) for v in row) for row in atoms.cell)
+    return atoms
 
 
 def _unwrap_aperiodic(atoms: Atoms) -> Atoms:
@@ -766,7 +774,7 @@ def _gui_to_ase(path: str) -> Atoms:
     cell = np.asarray(g.lattice, dtype=float)
     dim = int(g.dimensionality)
     pbc = (dim >= 1, dim >= 2, dim >= 3)  # CRYSTAL: 3=bulk,2=slab,1=polymer,0=molecule
-    return Atoms(numbers=numbers, positions=positions, cell=cell, pbc=pbc)
+    return _with_run_cell(Atoms(numbers=numbers, positions=positions, cell=cell, pbc=pbc))
 
 
 __all__ = [

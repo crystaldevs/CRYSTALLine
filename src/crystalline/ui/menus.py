@@ -17,7 +17,7 @@ import sys
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QKeySequence
-from PySide6.QtWidgets import QLabel, QToolBar, QToolButton, QWidget
+from PySide6.QtWidgets import QComboBox, QLabel, QToolBar, QToolButton, QWidget
 
 from crystalline.core.cells import CellView
 from crystalline.ui.widgets import ToggleSwitch
@@ -840,6 +840,27 @@ def _build_toolbars(window) -> None:
         )
     )
     view_toolbar.addWidget(window._conventional_switch)
+
+    # How the view is lit and shaded, in one choice. It reads the settings
+    # rather than remembering a pick, so it says Custom as soon as one of the
+    # controls it sets is moved in the Display panel.
+    from crystalline.viz.styles import CUSTOM, CUSTOM_LABEL, STYLES
+
+    view_toolbar.addWidget(_toolbar_spacer(10))
+    style_caption = QLabel("STYLE")
+    style_caption.setContentsMargins(2, 0, 7, 0)
+    view_toolbar.addWidget(style_caption)
+    window._style_box = QComboBox(window)
+    for key, label, _fields in STYLES:
+        window._style_box.addItem(label, key)
+    window._style_box.addItem(CUSTOM_LABEL, CUSTOM)
+    window._style_box.setToolTip(
+        "How the view is drawn: atom size, finish, lighting, shadows and silhouettes.\n"
+        "Custom is the last set of these chosen by hand in the Display panel."
+    )
+    window._style_box.activated.connect(
+        lambda index: window._choose_style(window._style_box.itemData(index)))
+    view_toolbar.addWidget(window._style_box)
 
     # The second stretch: what follows is pinned to the right, away from the
     # controls that act on the structure. This one acts on the app. The same

@@ -39,6 +39,7 @@ class _StubWindow:
     _adp_tensors_for_view = MainWindow._adp_tensors_for_view
     _refresh_adp_tensors = MainWindow._refresh_adp_tensors
     _apply_render_settings = MainWindow._apply_render_settings
+    _update_style_box = MainWindow._update_style_box
     _compose_view = MainWindow._compose_view
 
 

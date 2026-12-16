@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from crystalline.ui.panels.band_path_editor import BandPathEditor
+from crystalline.core.crystal_cell import cell_of_run
 from crystalline.core.crystal_input import suggest_shrink
 from crystalline.core.properties_input import (
     BandOptions,
@@ -59,11 +60,14 @@ from crystalline.ui.panels.controls import plain_spin
 class PropertiesBuilderDialog(QDialog):
     """Choose what a PROPERTIES run should compute, and save the deck."""
 
-    def __init__(self, structure: Structure, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, structure: Structure, parent: Optional[QWidget] = None, *,
+                 held: Optional[Structure] = None) -> None:
+        """``held`` is the cell CRYSTAL has the crystal in, found if not given."""
         super().__init__(parent)
         self.setWindowTitle("Build CRYSTAL properties input (.d3)")
         self.resize(880, 560)  # the same shape as the .d12 builder
         self._structure = structure
+        self._held = held or cell_of_run(structure)
 
         outer = QVBoxLayout(self)
 
@@ -133,7 +137,7 @@ class PropertiesBuilderDialog(QDialog):
 
         path = QGroupBox("Path through the Brillouin zone")
         path_layout = QVBoxLayout(path)
-        self._path_editor = BandPathEditor(self._structure)
+        self._path_editor = BandPathEditor(self._held)
         self._path_editor.changed.connect(self._refresh)
         path_layout.addWidget(self._path_editor)
         layout.addWidget(path)
@@ -423,7 +427,7 @@ class PropertiesBuilderDialog(QDialog):
         for widget in (self._doss_low, self._doss_high):
             widget.setEnabled(self._doss_window.isChecked())
         try:
-            text = build_properties_input(self._structure, self.spec())
+            text = build_properties_input(self._structure, self.spec(), self._held)
         except (PropertiesInputError, ValueError) as exc:
             self._preview.setPlainText(f"# {exc}")
             return
@@ -431,7 +435,7 @@ class PropertiesBuilderDialog(QDialog):
 
     def _save(self) -> None:
         try:
-            text = build_properties_input(self._structure, self.spec())
+            text = build_properties_input(self._structure, self.spec(), self._held)
         except (PropertiesInputError, ValueError) as exc:
             QMessageBox.warning(self, "Cannot build the input", str(exc))
             return

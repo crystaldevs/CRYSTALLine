@@ -58,3 +58,20 @@ def test_colours_and_radii_map_over_arrays_in_order():
 def test_hex_colour_is_a_css_colour():
     assert elements.hex_colour(8) == "#ff0d0d"       # Jmol's oxygen red
     assert elements.hex_colour(111).startswith("#")  # roentgenium: the fallback
+
+
+def test_van_der_waals_radii_are_alvarez_s():
+    from ase.data.vdw_alvarez import vdw_radii
+
+    z = [1, 6, 8, 11, 26, 79]
+    assert np.allclose(elements.vdw_radii(z), vdw_radii[z])
+
+
+def test_an_element_without_a_van_der_waals_radius_gets_one_in_proportion():
+    """Polonium has none in the table, and nothing heavier than lawrencium does:
+    each gets its covalent radius in the table's usual proportion, not a speck."""
+    gaps = [84, 85, 110, 118]
+    drawn = elements.vdw_radii(gaps)
+    assert np.all(drawn > elements.radii(gaps))
+    assert np.all((drawn > 1.5) & (drawn < 4.5))
+    assert elements.vdw_radii([0, 500]).shape == (2,)    # answered, not raised

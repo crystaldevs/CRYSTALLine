@@ -139,7 +139,10 @@ class ZonePickerDialog(QDialog):
     """Click special points in order; the path is the chain between them."""
 
     def __init__(self, structure: Structure, parent: Optional[QWidget] = None,
-                 picking: bool = True) -> None:
+                 picking: bool = True, held: Optional[Structure] = None) -> None:
+        """``held`` is the cell CRYSTAL has the crystal in, whose letters the
+        zone is shown with. A path is picked in the cell it will be written in,
+        so there ``structure`` is that cell already."""
         super().__init__(parent)
         self.setWindowTitle("Path builder" if picking else "Brillouin zone")
         # Wider than it was: the side column now carries the coordinates as
@@ -148,6 +151,7 @@ class ZonePickerDialog(QDialog):
         self._picking = picking
         self._selected: Optional[str] = None
         self._structure = structure
+        self._held = held or structure
         self._setting = PRIMITIVE
         self._picked: List[str] = []
         self._lattice = structure
@@ -357,9 +361,27 @@ class ZonePickerDialog(QDialog):
         self._view.plotter.renderer.ResetCameraClippingRange()
         self._view.plotter.render()
 
+    def _zone_cell(self) -> Structure:
+        """The cell whose zone is drawn, in the axes CRYSTAL has it in.
+
+        The zone of a lattice is the same whichever primitive cell describes it,
+        but the coordinates and CRYSTAL's letters are of one cell's axes. A
+        supercell's zone is a folded part of the crystal's, so a run on one is
+        shown in the standard primitive cell — unless a path is being picked,
+        which that run would read in the supercell's own zone.
+        """
+        if self._picking or not _is_crystal(self._structure):
+            return self._structure
+        standard = zone_lattice(self._structure, self._setting)
+        if self._setting != PRIMITIVE:
+            return standard
+        held, own = (abs(float(np.linalg.det(np.asarray(cell.cell, dtype=float))))
+                     for cell in (self._held, standard))
+        return self._held if abs(held - own) < 1e-2 * own else standard
+
     def _resolve_lattice(self) -> None:
         """Fix the cell once; the zone and its labels then cannot disagree."""
-        self._lattice = zone_lattice(self._structure, self._setting)
+        self._lattice = self._zone_cell()
         self._points = special_points(self._lattice)
         self._reciprocal = reciprocal_cell(self._lattice)
 
@@ -842,9 +864,10 @@ class ZonePickerDialog(QDialog):
         return dialog.path() or None
 
     @classmethod
-    def visualise(cls, structure: Structure, parent=None) -> None:
+    def visualise(cls, structure: Structure, parent=None, *,
+                  held: Optional[Structure] = None) -> None:
         """Show the zone on its own, with nothing to pick and nothing to return."""
-        cls(structure, parent, picking=False).exec()
+        cls(structure, parent, picking=False, held=held).exec()
 
 
 

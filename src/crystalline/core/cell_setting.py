@@ -139,6 +139,12 @@ class Setting:
         return "".join((self.spaced_symbol or self.short_symbol).split())
 
     @property
+    def centring(self) -> str:
+        """The lattice letter, ``"P"`` for a rhombohedral group on its own axes:
+        that cell is primitive, and CRYSTAL keeps it as it is."""
+        return "P" if self.rhombohedral_axes else self.symbol[0]
+
+    @property
     def label(self) -> str:
         """``"P2₁/n"`` — the setting's symbol as a person reads it."""
         return _pretty(self.symbol)

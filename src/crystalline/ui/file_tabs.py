@@ -49,6 +49,7 @@ PER_TAB_STATE = (
     "_density_shown",
     "_unit_cell",
     "_bond_structure",
+    "_custom_style",    # the style settings last set by hand, for "Custom"
 )
 
 # The widgets each tab has its own of. The panels sit in the window's docks, in

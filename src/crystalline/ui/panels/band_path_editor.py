@@ -13,12 +13,18 @@ ISS is 8, and an editor that stored the integers would silently redefine every
 point the moment ISS moved. Storing fractions and multiplying on the way out
 means the integers are derived, every time, from something that does not
 depend on ISS at all.
+
+The fractions are of the cell CRYSTAL holds the crystal in, which is the cell
+the editor is given (:mod:`crystalline.core.crystal_cell`). Where that cell
+depends on the deck being built, :meth:`BandPathEditor.set_structure` moves the
+path to the new one.
 """
 
 from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
+import numpy as np
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
@@ -32,7 +38,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from crystalline.core.brillouin import display_label, special_points, zone_lattice
+from crystalline.core.brillouin import display_label, special_points
+from crystalline.core.crystal_cell import change_of_cell
+from crystalline.core.crystal_points import reciprocal_rotations, same_point
 from crystalline.core.properties_input import (
     PropertiesInputError,
     band_path,
@@ -59,7 +67,7 @@ class BandPathEditor(QWidget):
                  *, conventional: bool = True) -> None:
         super().__init__(parent)
         self._structure = structure
-        self._points = special_points(zone_lattice(structure))
+        self._points = special_points(structure)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -222,6 +230,45 @@ class BandPathEditor(QWidget):
             rows.append(" ".join(values))
         return rows
 
+    # ── the cell the path is in ─────────────────────────────────────────
+    def set_structure(self, structure: Structure) -> None:
+        """Put the path in another cell of the same crystal.
+
+        The walk through the zone stays; the numbers and letters that say it are
+        the new cell's. Silent: the caller is what changed the cell, and it is
+        already refreshing.
+        """
+        rows = [] if self.is_conventional() else self.rows()
+        change = change_of_cell(structure, self._structure) if rows else None
+        self._structure = structure
+        self._points = special_points(structure)
+        for combo in (self._from, self._to):
+            text = combo.currentText()
+            combo.clear()
+            combo.addItems([display_label(label) for label in self._points])
+            combo.setCurrentText(text)
+        if self.is_conventional():
+            self.fill_conventional()
+            return
+        if not rows:
+            return
+        self._list.clear()
+        if change is None:
+            self._show_error("The path belonged to another cell. Build it again for this one.")
+            return
+        rotations = reciprocal_rotations(structure)
+        for _labels, segment in rows:
+            ends = [tuple(float(v) for v in np.asarray(point, dtype=float) @ change + 0.0)
+                    for point in segment]
+            self._add_row([self._name(point, rotations) for point in ends], ends)
+
+    def _name(self, point, rotations) -> str:
+        """``point``'s letter in this cell, or its coordinates if it has none."""
+        for name, known in self._points.items():
+            if same_point(point, known, rotations):
+                return name
+        return _coordinates_label(point)
+
     # ── editing ─────────────────────────────────────────────────────────
     def _conventional(self):
         return band_path(self._structure)
@@ -383,8 +430,12 @@ def read_kpoint(text: str, points: dict):
         coords = tuple(float(Fraction(v)) for v in values)
     except (ValueError, ZeroDivisionError):
         raise ValueError(f"Could not read {text!r} as three numbers.") from None
-    label = " ".join(f"{c:g}" for c in coords)
-    return f"({label})", coords
+    return _coordinates_label(coords), coords
+
+
+def _coordinates_label(point) -> str:
+    """What a point with no letter is called: ``"(0.5 0 0.25)"``."""
+    return "(" + " ".join(f"{value:g}" for value in point) + ")"
 
 
 __all__ = ["AUTO_SHRINK", "BandPathEditor", "read_kpoint"]
