@@ -20,6 +20,8 @@ copied them in and refreshes them from a local copy of their sources.
 | `methane` | an anharmonic scan (`ANHAPES`) | |
 | `thiourea` | a harmonic frequency run | |
 | `corundum` | the output of an `ORBITALS` run — the orbitals themselves are too big to ship | |
+| `locmodes` | `h2o2_synthetic.out`: a `LOCMODES` section for H₂O₂ in a 5 Å box, with made-up force constants, laid out as CRYSTAL23 lays out the blocks the reader needs — not a run; `si2h2_synthetic.out`: the same with silicon for oxygen, scaled by 1.55 to its bonds, for an element of two letters (CRYSTAL prints `SI`) | written for the tests |
+| `locmodes` | `MgO_FREQ_locmodes_4.out`: a real `LOCMODES` frequency run of MgO in rock salt (CRYSTAL23, PBE, POB-TZVP-REV2), with its 24 internal coordinates (6 Mg–O bonds, 18 Mg–O–Mg angles, three of them straight and so two bends each) and the characterisation of its three optical modes; magnesium printed `MG` | a run by the CRYSTALLine authors |
 
 The school material comes from the CRYSTAL schools' own public repositories —
 [MSSC2024](https://github.com/crystaldevs/MSSC2024),

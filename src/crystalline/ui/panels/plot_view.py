@@ -72,7 +72,8 @@ class PlotRecipe:
     # name follows the options rather than being fixed when the tab is made.
     title: Optional[Callable[[Dict[str, Any]], str]] = None
     # The controls that belong beside the plot: a widget with ``options()``,
-    # ``set_options()`` and a ``changed`` signal. Given one, the tab shows it
+    # ``set_options()`` and a ``changed`` signal (and, if it wants to see each
+    # figure as it lands, a ``figure_drawn(figure)``). Given one, the tab shows it
     # and redraws as it is turned, which is the whole point of keeping a recipe
     # — a width is judged against the peaks it merges, and the only way to know
     # is to look while it moves. Only for a plot that is cheap to draw again.
@@ -89,6 +90,12 @@ class PlotRecipe:
     # or panned to (see _PlotTab.set_figure), since a broadening or a colour
     # changes the curves, not where in them the user is looking.
     view_keys: Tuple[str, ...] = ()
+    # The options as they can be drawn, from the ones asked for: for a choice
+    # that only holds with the data read, such as a mode number the run put
+    # first by an edit has not got. Asked before each draw, on its thread, since
+    # it may read. The figure is drawn with what it returns, and the tab's name,
+    # the options kept and the controls come from the same, so they all agree.
+    settle: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None
 
     def keeps_view(self, before: Dict[str, Any], after: Dict[str, Any]) -> bool:
         """Whether a redraw from ``before`` to ``after`` keeps the user's view."""
@@ -97,6 +104,9 @@ class PlotRecipe:
     def redrawn(self, options: Optional[Dict[str, Any]] = None):
         """``(figure, options)`` for ``options``, or for the ones in hand.
 
+        The options returned are the ones drawn, after :attr:`settle`: the
+        caller keeps those, not the ones it asked with.
+
         One at a time, whichever thread asks: the plotters go through pyplot,
         whose register of open figures is not safe to use from two threads at
         once, and a redraw asked for beside one plot can now be under way
@@ -104,6 +114,8 @@ class PlotRecipe:
         """
         chosen = dict(self.options if options is None else options)
         with _DRAWING:
+            if self.settle is not None:
+                chosen = dict(self.settle(chosen))
             return self.draw(**chosen), chosen
 
 
@@ -475,6 +487,7 @@ class _PlotTab(QWidget):
         layout.addWidget(self._build_toolbar())
         if self.controls_column is not None:
             self._show_controls(_controls_shown())
+        self._tell_controls(figure)
         if self._on_pick is not None:
             self.canvas.mpl_connect("button_press_event", self._on_canvas_click)
             # Connected *after* the toolbar's own cursor handler (built above),
@@ -949,7 +962,19 @@ class _PlotTab(QWidget):
         # Pan and zoom belong to the canvas that has gone; the buttons that
         # showed them pressed are now about a canvas in its resting state.
         self._sync_mode_buttons()
+        self._tell_controls(figure)
         self.canvas.draw_idle()
+
+    def _tell_controls(self, figure) -> None:
+        """Show the controls the figure now in the tab, if they want to see it.
+
+        For a control about what a figure turned out to hold rather than what
+        was asked of it: the groups a CNM plot shows, which are known only once
+        it is drawn, each in the colour it was given.
+        """
+        hook = getattr(self.controls, "figure_drawn", None)
+        if callable(hook):
+            hook(figure)
 
     def _carried_view(self, figure, drawn) -> Optional[list]:
         """The user's view of the figure on screen, moved onto ``figure``.

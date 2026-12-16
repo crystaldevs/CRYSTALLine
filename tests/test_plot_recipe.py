@@ -59,6 +59,25 @@ def test_a_recipe_draws_again_with_the_options_it_is_given():
     assert options == {"hwhm": 12.0}             # the caller decides what to keep
 
 
+def test_options_are_settled_before_they_are_drawn_and_handed_back():
+    """A choice the data cannot follow is put right before the draw, and the
+    caller gets the options drawn: the ones it names the tab by and keeps."""
+    drawn = []
+
+    def draw(**options):
+        drawn.append(options)
+        return _figure()
+
+    def settle(options):
+        return {**options, "mode": min(options["mode"], 5)}
+
+    recipe = PlotRecipe(draw=draw, options={"mode": 4}, settle=settle)
+    assert recipe.redrawn()[1] == {"mode": 4} == drawn[-1]
+    asked = {"mode": 9}
+    assert recipe.redrawn(asked)[1] == {"mode": 5} == drawn[-1]
+    assert asked == {"mode": 9}                  # the caller's own are left as they were
+
+
 def test_a_changed_plot_stays_in_the_same_tab(panel):
     """The point of the whole thing: the plot being looked at changes, instead
     of a second tab appearing beside it with one setting different."""
