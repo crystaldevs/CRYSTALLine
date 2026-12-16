@@ -46,97 +46,133 @@ jobs:
         run: |
           python -m pip install --upgrade pip build
           python -m build --wheel --outdir dist .
-          echo "WHEEL=$(ls "$PWD"/dist/*.whl)" >> "$GITHUB_ENV"
+          # The path as this system writes it: on Windows, D:\a\..., which pip
+          # reads, rather than the /d/a/... that bash would give.
+          python -c "import glob, os; print('WHEEL=' + os.path.abspath(glob.glob('dist/*.whl')[0]))" >> "$GITHUB_ENV"
+
+      # Each check says why it failed in an annotation, with the last lines
+      # the program printed: annotations can be read without signing in to
+      # GitHub, and the logs cannot.
 
       # ── macOS and Linux ───────────────────────────────────────────────────
       - name: Install (install.sh)
         if: runner.os != 'Windows'
         env:
           CRYSTALLINE_PACKAGE: ${{ env.WHEEL }}
-        run: sh docs/_extra/install.sh
+        run: |
+          . .github/workflows/annotate.sh
+          sh docs/_extra/install.sh > install.log 2>&1 || { cat install.log; fail "install.sh failed" install.log; }
+          cat install.log
 
       - name: The shortcut starts the program
         if: runner.os != 'Windows'
         run: |
-          set -e
+          . .github/workflows/annotate.sh
+          py=~/.crystalline/env/bin/python
+          "$py" -c 'from crystalline import shortcut; print(shortcut.location())' > where.log 2>&1 \
+            || fail "crystalline cannot say where its shortcut goes" where.log
+          where=$(cat where.log)
+          echo "The shortcut belongs at $where"
+          if [ ! -e "$where" ]; then
+            "$py" -m crystalline --shortcut > again.log 2>&1 || true
+            fail "install.sh made no shortcut at $where; --shortcut, run again, says" again.log
+          fi
           if [ "$RUNNER_OS" = "macOS" ]; then
-            app="$HOME/Applications/CRYSTALLine.app"
-            test -f "$app/Contents/Info.plist"
-            "$app/Contents/MacOS/CRYSTALLine" --version
-            grep -q "$(~/.crystalline/env/bin/python -c 'import crystalline; print(crystalline.__version__)')" \
-              "$HOME/Library/Logs/CRYSTALLine.log"
+            program="$where/Contents/MacOS/CRYSTALLine"
+            "$program" --version > run.log 2>&1 || fail "the app bundle's program failed" run.log
+            cat "$HOME/Library/Logs/CRYSTALLine.log" > run.log
+            grep -q "$("$py" -c 'import crystalline; print(crystalline.__version__)')" run.log \
+              || fail "the app bundle's program logged no version" run.log
           else
-            entry="$HOME/.local/share/applications/crystalline.desktop"
-            cat "$entry"
-            command=$(sed -n 's/^Exec=\(.*\) -m crystalline %f$/\1/p' "$entry")
-            "$command" -m crystalline --version
+            cat "$where"
+            command=$(sed -n 's/^Exec=\(.*\) -m crystalline %f$/\1/p' "$where")
+            [ -n "$command" ] || fail "the menu entry has no Exec line to start CRYSTALLine" "$where"
+            "$command" -m crystalline --version > run.log 2>&1 || fail "the menu entry's command failed" run.log
           fi
           echo "::notice title=$RUNNER_OS::install.sh made the shortcut, and it starts CRYSTALLine"
 
       - name: The program checks out
         if: runner.os != 'Windows'
-        run: ~/.crystalline/env/bin/python -m crystalline --check
+        run: |
+          . .github/workflows/annotate.sh
+          ~/.crystalline/env/bin/python -m crystalline --check > check.log 2>&1 \
+            || { cat check.log; fail "crystalline --check found a problem" check.log; }
+          cat check.log
 
       - name: Run again, then uninstall
         if: runner.os != 'Windows'
         env:
           CRYSTALLINE_PACKAGE: ${{ env.WHEEL }}
         run: |
-          set -e
-          sh docs/_extra/install.sh
-          sh docs/_extra/install.sh --uninstall
-          test ! -e ~/.crystalline
-          test ! -e "$HOME/Applications/CRYSTALLine.app"
-          test ! -e "$HOME/.local/share/applications/crystalline.desktop"
+          . .github/workflows/annotate.sh
+          sh docs/_extra/install.sh > again.log 2>&1 || fail "install.sh failed when run again" again.log
+          sh docs/_extra/install.sh --uninstall > remove.log 2>&1 || fail "install.sh --uninstall failed" remove.log
+          for left in ~/.crystalline "$HOME/Applications/CRYSTALLine.app" \
+                      "$HOME/.local/share/applications/crystalline.desktop"; do
+            [ ! -e "$left" ] || fail "--uninstall left $left behind" remove.log
+          done
           echo "::notice title=$RUNNER_OS::install.sh ran again and uninstalled cleanly"
 
       # ── Windows ───────────────────────────────────────────────────────────
+      # In Windows PowerShell 5.1 (shell: powershell), which every Windows has
+      # and which opens when a user starts "PowerShell"; GitHub sets its
+      # $ErrorActionPreference to Stop, as some profiles do.
       - name: Install (install.ps1, as `irm … | iex` runs it)
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: powershell
         run: |
+          . .github/workflows/annotate.ps1
           $env:CRYSTALLINE_PACKAGE = $env:WHEEL
-          Get-Content docs/_extra/install.ps1 -Raw | Invoke-Expression
+          Get-Content docs/_extra/install.ps1 -Raw | Invoke-Expression *>&1 | Tee-Object -FilePath install.log
           $python = Join-Path $env:LOCALAPPDATA 'CRYSTALLine\env\Scripts\python.exe'
-          if (-not (Test-Path $python)) { Write-Output '::error::the environment was not made'; exit 1 }
+          if (-not (Test-Path $python)) { Fail 'install.ps1 made no environment' install.log }
           & $python -c 'import crystalline; print(crystalline.__version__)'
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE) { Fail 'install.ps1 did not install CRYSTALLine' install.log }
 
       - name: The Start menu entry starts pythonw
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: powershell
         run: |
-          $link = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\CRYSTALLine.lnk'
-          if (-not (Test-Path $link)) { Write-Output '::error::no Start menu entry'; exit 1 }
+          . .github/workflows/annotate.ps1
+          $python = Join-Path $env:LOCALAPPDATA 'CRYSTALLine\env\Scripts\python.exe'
+          $link = & $python -c 'from crystalline import shortcut; print(shortcut.location())'
+          Write-Output "The shortcut belongs at $link"
+          if (-not (Test-Path $link)) {
+            & $python -m crystalline --shortcut *>&1 | Out-File again.log
+            Fail "install.ps1 made no Start menu entry at $link; --shortcut, run again, says" again.log
+          }
           $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
           Write-Output "target: $($shortcut.TargetPath) $($shortcut.Arguments)"
           Write-Output "icon:   $($shortcut.IconLocation)"
           if ($shortcut.TargetPath -notlike '*\CRYSTALLine\env\Scripts\pythonw.exe') {
-            Write-Output '::error::the entry does not start the environment''s pythonw'; exit 1
+            Fail "the entry starts $($shortcut.TargetPath), not the environment's pythonw"
           }
           $app = Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments -PassThru
           Start-Sleep -Seconds 45
-          if ($app.HasExited) { Write-Output "::error::CRYSTALLine exited at start, code $($app.ExitCode)"; exit 1 }
+          if ($app.HasExited) { Fail "CRYSTALLine started from the entry exited at once, code $($app.ExitCode)" }
           taskkill /PID $app.Id /T /F | Out-Null
           Write-Output '::notice title=Windows::install.ps1 made the Start menu entry, and it starts CRYSTALLine'
 
       - name: The program checks out
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: powershell
         run: |
-          & (Join-Path $env:LOCALAPPDATA 'CRYSTALLine\env\Scripts\python.exe') -m crystalline --check
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          . .github/workflows/annotate.ps1
+          & (Join-Path $env:LOCALAPPDATA 'CRYSTALLine\env\Scripts\python.exe') -m crystalline --check *>&1 |
+            Tee-Object -FilePath check.log
+          if ($LASTEXITCODE) { Fail 'crystalline --check found a problem' check.log }
 
       - name: Run again, then uninstall
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: powershell
         run: |
+          . .github/workflows/annotate.ps1
           $env:CRYSTALLINE_PACKAGE = $env:WHEEL
-          Get-Content docs/_extra/install.ps1 -Raw | Invoke-Expression
+          Get-Content docs/_extra/install.ps1 -Raw | Invoke-Expression *>&1 | Tee-Object -FilePath again.log
           $env:CRYSTALLINE_UNINSTALL = 1
-          Get-Content docs/_extra/install.ps1 -Raw | Invoke-Expression
-          if (Test-Path (Join-Path $env:LOCALAPPDATA 'CRYSTALLine')) { Write-Output '::error::the folder is still there'; exit 1 }
-          if (Test-Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\CRYSTALLine.lnk')) {
-            Write-Output '::error::the Start menu entry is still there'; exit 1
+          Get-Content docs/_extra/install.ps1 -Raw | Invoke-Expression *>&1 | Tee-Object -FilePath remove.log
+          foreach ($left in (Join-Path $env:LOCALAPPDATA 'CRYSTALLine'),
+                            (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\CRYSTALLine.lnk')) {
+            if (Test-Path $left) { Fail "the uninstall left $left behind" remove.log }
           }
           Write-Output '::notice title=Windows::install.ps1 ran again and uninstalled cleanly'

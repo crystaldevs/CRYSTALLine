@@ -16,9 +16,17 @@
 #
 # Run by `iex`, this is part of the PowerShell session that runs it: it stops
 # with `return`, never `exit`, which would close the user's window.
+#
+# Written for Windows PowerShell 5.1, the PowerShell every Windows has, as well
+# as PowerShell 7, and in ASCII only, which 5.1 reads the same whatever the
+# encoding it assumes.
 
 function Install-CRYSTALLine {
-    $ErrorActionPreference = 'Stop'
+    # Whether a program failed is read from its exit code. Under 'Stop' (set by
+    # some profiles, and by GitHub Actions), Windows PowerShell 5.1 treats any
+    # line a program writes to stderr as a fatal error, and Python writes some
+    # there that are not errors at all.
+    $ErrorActionPreference = 'Continue'
     $dir = if ($env:CRYSTALLINE_HOME) { $env:CRYSTALLINE_HOME } else { Join-Path $env:LOCALAPPDATA 'CRYSTALLine' }
     $package = if ($env:CRYSTALLINE_PACKAGE) { $env:CRYSTALLINE_PACKAGE } else { 'CRYSTALLine' }
     $venv = Join-Path $dir 'env'
@@ -31,7 +39,7 @@ function Install-CRYSTALLine {
         Write-Host $message
     }
 
-    # ── removing ──────────────────────────────────────────────────────────
+    # --- removing ------------------------------------------------------------
     if ($env:CRYSTALLINE_UNINSTALL) {
         Remove-Item Env:\CRYSTALLINE_UNINSTALL
         if (-not (Test-Path $marker)) {
@@ -39,12 +47,18 @@ function Install-CRYSTALLine {
             return
         }
         if (Test-Path $python) { & $python -m crystalline --remove-shortcut }
-        Remove-Item -Recurse -Force $dir
+        try {
+            Remove-Item -Recurse -Force $dir -ErrorAction Stop
+        } catch {
+            Write-Host "Not everything in $dir could be removed; is CRYSTALLine still open?" -ForegroundColor Red
+            Write-Host "Close it and run this line again."
+            return
+        }
         Write-Host "CRYSTALLine has been removed from $dir."
         return
     }
 
-    # ── a Python to make the environment with ─────────────────────────────
+    # --- a Python to make the environment with -------------------------------
     $check = 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'
     $found = $null
     if (Get-Command py -ErrorAction SilentlyContinue) {
@@ -74,7 +88,7 @@ function Install-CRYSTALLine {
     $version = & $base @baseArgs -c 'import platform; print(platform.python_version())'
     Write-Host "Using Python $version"
 
-    # ── the environment ───────────────────────────────────────────────────
+    # --- the environment -----------------------------------------------------
     if ((Test-Path $dir) -and -not (Test-Path $marker) -and (Get-ChildItem $dir -Force | Select-Object -First 1)) {
         Fail ("$dir already exists and was not made by this script; it is left alone.`n" +
               'Set CRYSTALLINE_HOME to install somewhere else.')
@@ -86,15 +100,20 @@ function Install-CRYSTALLine {
         $usable = ($LASTEXITCODE -eq 0)
     }
     if (-not $usable) {
-        if (Test-Path $venv) { Remove-Item -Recurse -Force $venv }
-        New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        New-Item -ItemType File -Force -Path $marker | Out-Null
+        try {
+            if (Test-Path $venv) { Remove-Item -Recurse -Force $venv -ErrorAction Stop }
+            New-Item -ItemType Directory -Force -Path $dir -ErrorAction Stop | Out-Null
+            New-Item -ItemType File -Force -Path $marker -ErrorAction Stop | Out-Null
+        } catch {
+            Fail "$venv could not be made afresh: $($_.Exception.Message)"
+            return
+        }
         Write-Host "Making the environment in $venv"
         & $base @baseArgs -m venv $venv
         if ($LASTEXITCODE -ne 0) { Fail 'Python could not make the environment; what it printed is above.'; return }
     }
 
-    # ── CRYSTALLine ───────────────────────────────────────────────────────
+    # --- CRYSTALLine ---------------------------------------------------------
     Write-Host 'Installing CRYSTALLine (the first time, about 500 MB is downloaded)'
     & $python -m pip install --quiet --upgrade pip
     & $python -m pip install --upgrade --disable-pip-version-check $package
@@ -102,7 +121,7 @@ function Install-CRYSTALLine {
     $installed = & $python -c 'import crystalline; print(crystalline.__version__)'
     if ($LASTEXITCODE -ne 0) { Fail 'CRYSTALLine was installed but cannot be imported; what Python printed is above.'; return }
 
-    # ── somewhere to start it from ────────────────────────────────────────
+    # --- somewhere to start it from ------------------------------------------
     & $python -m crystalline --shortcut
     $where = if ($LASTEXITCODE -eq 0) { 'the Start menu' } else { 'the command below' }
 
