@@ -104,5 +104,65 @@ def forget_recent_files() -> None:
         pass
 
 
-__all__ = ["RECENT_LIMIT", "cell_choice", "forget_recent_files", "recent_files",
-           "remember_file", "section_open", "set_cell_choice", "set_section_open"]
+# ── updates ──────────────────────────────────────────────────────────────
+_UPDATES_CHECK_KEY = "updates/check"
+_UPDATES_LAST_KEY = "updates/last_check"
+_UPDATES_LATEST_KEY = "updates/latest"
+_UPDATES_SKIPPED_KEY = "updates/skipped"
+
+
+def check_for_updates() -> bool:
+    """Whether to look for a newer release at start-up. On unless turned off."""
+    try:
+        value = _settings().value(_UPDATES_CHECK_KEY, True)
+    except Exception:  # noqa: BLE001
+        return True
+    if isinstance(value, str):   # an ini file gives back "true"/"false"
+        return value.strip().lower() not in ("false", "0", "no", "off")
+    return bool(value)
+
+
+def set_check_for_updates(on: bool) -> None:
+    try:
+        _settings().setValue(_UPDATES_CHECK_KEY, bool(on))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def last_update_check() -> tuple:
+    """``(time, version)``: when PyPI was last asked, and the release it named."""
+    try:
+        when = float(_settings().value(_UPDATES_LAST_KEY, 0.0) or 0.0)
+        latest = str(_settings().value(_UPDATES_LATEST_KEY, "") or "")
+    except Exception:  # noqa: BLE001
+        return 0.0, ""
+    return when, latest
+
+
+def remember_update_check(when: float, latest: str) -> None:
+    try:
+        _settings().setValue(_UPDATES_LAST_KEY, float(when))
+        _settings().setValue(_UPDATES_LATEST_KEY, latest or "")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def skipped_version() -> str:
+    """The release the user chose to skip, which is then not offered again."""
+    try:
+        return str(_settings().value(_UPDATES_SKIPPED_KEY, "") or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def skip_version(version: str) -> None:
+    try:
+        _settings().setValue(_UPDATES_SKIPPED_KEY, version or "")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+__all__ = ["RECENT_LIMIT", "cell_choice", "check_for_updates", "forget_recent_files",
+           "last_update_check", "recent_files", "remember_file", "remember_update_check",
+           "section_open", "set_cell_choice", "set_check_for_updates", "set_section_open",
+           "skip_version", "skipped_version"]

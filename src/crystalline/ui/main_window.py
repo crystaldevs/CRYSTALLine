@@ -1135,6 +1135,64 @@ class MainWindow(QMainWindow):
     def _show_about(self) -> None:
         menus.show_about(self)
 
+    # ── updates ──────────────────────────────────────────────────────────
+    def start_update_check(self) -> None:
+        """The quiet check at start-up (see :class:`~crystalline.ui.updates.UpdateChecker`).
+
+        Started by the program once the window is up, not by the window
+        itself, so a window made for any other reason asks nothing of PyPI.
+        """
+        self._updates().check_at_startup()
+
+    def _updates(self):
+        from crystalline.ui.updates import UpdateChecker
+
+        checker = getattr(self, "_update_checker", None)
+        if checker is None:
+            checker = self._update_checker = UpdateChecker(self)
+            checker.available.connect(self._offer_update)
+        return checker
+
+    def _offer_update(self, version: str) -> None:
+        """Show the toolbar's Update button for release ``version``."""
+        self._update_version = version
+        button = getattr(self, "_update_button", None)
+        if button is None:
+            return
+        button.setText(f"Update to {version}")
+        button.setToolTip(f"CRYSTALLine {version} is available: see what is new and install it.")
+        self._update_button_action.setVisible(True)
+
+    def _check_for_updates_now(self) -> None:
+        """Help ▸ Check for Updates…: ask PyPI now, and answer either way."""
+        from crystalline import __version__
+        from crystalline.core.updates import is_newer
+        from crystalline.ui.updates import show_no_update
+
+        def answered(latest, error) -> None:
+            if error is None and latest and is_newer(latest, __version__):
+                self._open_update_dialog()   # the checker has just offered it
+            else:
+                show_no_update(self, latest, error)
+
+        self._updates().check_now(answered)
+
+    def _open_update_dialog(self) -> None:
+        from crystalline.ui import preferences
+        from crystalline.ui.updates import UpdateDialog, restart, update_after_exit
+
+        version = getattr(self, "_update_version", None)
+        if not version:
+            return
+        dialog = UpdateDialog(version, self)
+        accepted = dialog.exec() == UpdateDialog.Accepted
+        if dialog.updated or version == preferences.skipped_version():
+            self._update_button_action.setVisible(False)
+        if accepted and dialog.update_after_exit:
+            update_after_exit(self)
+        elif accepted and dialog.updated:
+            restart(self)
+
     def _set_cell_view(self, view: CellView) -> None:
         """Draw the crystallographic (conventional) cell, or the primitive one.
 

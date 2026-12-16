@@ -63,6 +63,8 @@ def run(structure: Optional[Structure] = None) -> int:
     from PySide6.QtCore import QTimer
 
     QTimer.singleShot(0, _warm_for_the_first_file)
+    # Whether a newer release is out: a few seconds in, on a thread of its own.
+    QTimer.singleShot(3000, window.start_update_check)
     return app.exec()
 
 
