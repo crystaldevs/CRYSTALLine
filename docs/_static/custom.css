@@ -112,6 +112,40 @@ section#crystalline > h1 {
   border-radius: 10px;
 }
 
+/* The one-line install, framed so it is found at a glance on the landing
+ * page: a tinted panel, the command in a box of its own. */
+.crystal-install {
+  max-width: 44rem;
+  margin: 1.75rem auto 2rem;
+  padding: 1.1rem 1.4rem 0.4rem;
+  background: var(--crystal-surface);
+  border: 1px solid var(--crystal-border);
+  border-left: 4px solid var(--crystal-fill);
+  border-radius: 10px;
+}
+
+.crystal-install > p:first-child {
+  font-size: 1.2rem;
+  margin-bottom: 0.4rem;
+}
+
+.crystal-install > p:first-child strong { color: var(--crystal-cyan); }
+
+.crystal-install .sd-tab-set { margin-bottom: 0.6rem; }
+
+.crystal-install div.highlight {
+  border: 1px solid var(--crystal-border);
+  border-radius: 8px;
+}
+
+/* Wrapped rather than scrolled: a hidden "| sh" leaves a line that does
+ * nothing when pasted. The copy button copies it whole either way. */
+.crystal-install div.highlight pre {
+  font-size: 0.95rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* ── screenshots ────────────────────────────────────────────────────── */
 /* A screenshot is the argument on this site, so it gets a frame rather than
  * being dropped flat on the page. */

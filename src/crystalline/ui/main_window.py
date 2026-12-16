@@ -1252,6 +1252,49 @@ class MainWindow(QMainWindow):
         """
         self._updates().check_at_startup()
 
+    def offer_shortcut(self) -> None:
+        """Offer, once, to add CRYSTALLine to where programs are started from.
+
+        For a copy installed by hand with pip, which otherwise starts only from
+        a terminal with its environment active. Not offered when the shortcut
+        is already there (the install script makes it), nor for a source
+        checkout. Started by the program, not the window, like the update check.
+        """
+        from crystalline import shortcut
+        from crystalline.core import updates
+        from crystalline.ui import preferences
+
+        if preferences.shortcut_offered() or shortcut.exists() or updates.is_editable_install():
+            return
+        preferences.remember_shortcut_offered()
+        place = {"Add to Applications Folder": "the Applications folder",
+                 "Add to Start Menu": "the Start menu",
+                 "Add to Applications Menu": "the applications menu"}[shortcut.menu_label()]
+        answer = QMessageBox.question(
+            self, "Add CRYSTALLine to " + place,
+            f"Add CRYSTALLine to {place}, so it can be started without a terminal?\n\n"
+            f"Help ▸ {shortcut.menu_label()} does this later too.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        if answer == QMessageBox.Yes:
+            self._add_shortcut(confirm=False)
+
+    def _add_shortcut(self, confirm: bool = True) -> None:
+        """Help ▸ Add to Applications Folder / Start Menu / Applications Menu."""
+        from crystalline import shortcut
+
+        try:
+            target = shortcut.create()
+        except shortcut.NotOurs as exc:
+            QMessageBox.warning(self, "Shortcut not made", str(exc))
+            return
+        except Exception as exc:  # noqa: BLE001 - say what went wrong, in words
+            QMessageBox.warning(self, "Shortcut not made", f"The shortcut could not be made:\n{exc}")
+            return
+        if confirm:
+            QMessageBox.information(self, "Shortcut made", f"CRYSTALLine can now be started from\n{target}")
+        else:
+            self.statusBar().showMessage(f"CRYSTALLine can now be started from {target}", 8000)
+
     def _updates(self):
         from crystalline.ui.updates import UpdateChecker
 

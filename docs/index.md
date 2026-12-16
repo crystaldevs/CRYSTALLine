@@ -24,6 +24,38 @@ vibrational modes computed from them, and plots properties a calculation
 returns. It runs on Linux, macOS and Windows, and is built on
 [CRYSTALClear](https://github.com/crystaldevs/CRYSTALClear).
 
+::::::{div} crystal-install
+
+**Install in one line**
+
+:::::{tab-set}
+:class: crystal-install-tabs
+
+::::{tab-item} macOS and Linux
+:sync: unix
+In a terminal:
+```sh
+curl -fsSL https://crystaldevs.github.io/CRYSTALLine/install.sh | sh
+```
+::::
+
+::::{tab-item} Windows
+:sync: windows
+In PowerShell:
+```powershell
+irm https://crystaldevs.github.io/CRYSTALLine/install.ps1 | iex
+```
+::::
+
+:::::
+
+It needs Python 3.11 or newer, and adds CRYSTALLine to the Applications folder,
+the Start menu or the applications menu.
+[Installation](install.md) has the details, and how to install with conda or
+pip instead.
+
+::::::
+
 It follows [MOLDRAW](https://www.moldraw.unito.it/), written by Prof. Piero
 Ugliengo, which served the CRYSTAL community for over twenty years: a program
 on your own machine for looking at a structure and changing it, rather than a

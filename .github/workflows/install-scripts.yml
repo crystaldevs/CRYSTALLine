@@ -1,0 +1,142 @@
+name: Install scripts
+
+# The one-line installers on the install page, run as a user runs them, on
+# macOS, Windows and Linux: install, check the shortcut and the program, run
+# again (the update path), and uninstall. They install a wheel of the branch
+# rather than the release on PyPI, through CRYSTALLINE_PACKAGE.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "docs/_extra/install.*"
+      - "src/crystalline/shortcut.py"
+      - "src/crystalline/__main__.py"
+      - ".github/workflows/install-scripts.yml"
+  push:
+    paths:
+      - "docs/_extra/install.*"
+      - "src/crystalline/shortcut.py"
+      - "src/crystalline/__main__.py"
+      - ".github/workflows/install-scripts.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      # A Python 3.11+ for the script to find, as a user would have.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Qt and VTK need these on Linux, and the check needs a display.
+      - uses: pyvista/setup-headless-display-action@v3
+
+      - name: Build a wheel of the branch
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --wheel --outdir dist .
+          echo "WHEEL=$(ls "$PWD"/dist/*.whl)" >> "$GITHUB_ENV"
+
+      # ── macOS and Linux ───────────────────────────────────────────────────
+      - name: Install (install.sh)
+        if: runner.os != 'Windows'
+        env:
+          CRYSTALLINE_PACKAGE: ${{ env.WHEEL }}
+        run: sh docs/_extra/install.sh
+
+      - name: The shortcut starts the program
+        if: runner.os != 'Windows'
+        run: |
+          set -e
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            app="$HOME/Applications/CRYSTALLine.app"
+            test -f "$app/Contents/Info.plist"
+            "$app/Contents/MacOS/CRYSTALLine" --version
+            grep -q "$(~/.crystalline/env/bin/python -c 'import crystalline; print(crystalline.__version__)')" \
+              "$HOME/Library/Logs/CRYSTALLine.log"
+          else
+            entry="$HOME/.local/share/applications/crystalline.desktop"
+            cat "$entry"
+            command=$(sed -n 's/^Exec=\(.*\) -m crystalline %f$/\1/p' "$entry")
+            "$command" -m crystalline --version
+          fi
+          echo "::notice title=$RUNNER_OS::install.sh made the shortcut, and it starts CRYSTALLine"
+
+      - name: The program checks out
+        if: runner.os != 'Windows'
+        run: ~/.crystalline/env/bin/python -m crystalline --check
+
+      - name: Run again, then uninstall
+        if: runner.os != 'Windows'
+        env:
+          CRYSTALLINE_PACKAGE: ${{ env.WHEEL }}
+        run: |
+          set -e
+          sh docs/_extra/install.sh
+          sh docs/_extra/install.sh --uninstall
+          test ! -e ~/.crystalline
+          test ! -e "$HOME/Applications/CRYSTALLine.app"
+          test ! -e "$HOME/.local/share/applications/crystalline.desktop"
+          echo "::notice title=$RUNNER_OS::install.sh ran again and uninstalled cleanly"
+
+      # ── Windows ───────────────────────────────────────────────────────────
+      - name: Install (install.ps1, as `irm … | iex` runs it)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:CRYSTALLINE_PACKAGE = $env:WHEEL
+          Get-Content docs/_extra/install.ps1 -Raw | Invoke-Expression
+          $python = Join-Path $env:LOCALAPPDATA 'CRYSTALLine\env\Scripts\python.exe'
+          if (-not (Test-Path $python)) { Write-Output '::error::the environment was not made'; exit 1 }
+          & $python -c 'import crystalline; print(crystalline.__version__)'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: The Start menu entry starts pythonw
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $link = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\CRYSTALLine.lnk'
+          if (-not (Test-Path $link)) { Write-Output '::error::no Start menu entry'; exit 1 }
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+          Write-Output "target: $($shortcut.TargetPath) $($shortcut.Arguments)"
+          Write-Output "icon:   $($shortcut.IconLocation)"
+          if ($shortcut.TargetPath -notlike '*\CRYSTALLine\env\Scripts\pythonw.exe') {
+            Write-Output '::error::the entry does not start the environment''s pythonw'; exit 1
+          }
+          $app = Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments -PassThru
+          Start-Sleep -Seconds 45
+          if ($app.HasExited) { Write-Output "::error::CRYSTALLine exited at start, code $($app.ExitCode)"; exit 1 }
+          taskkill /PID $app.Id /T /F | Out-Null
+          Write-Output '::notice title=Windows::install.ps1 made the Start menu entry, and it starts CRYSTALLine'
+
+      - name: The program checks out
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & (Join-Path $env:LOCALAPPDATA 'CRYSTALLine\env\Scripts\python.exe') -m crystalline --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Run again, then uninstall
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:CRYSTALLINE_PACKAGE = $env:WHEEL
+          Get-Content docs/_extra/install.ps1 -Raw | Invoke-Expression
+          $env:CRYSTALLINE_UNINSTALL = 1
+          Get-Content docs/_extra/install.ps1 -Raw | Invoke-Expression
+          if (Test-Path (Join-Path $env:LOCALAPPDATA 'CRYSTALLine')) { Write-Output '::error::the folder is still there'; exit 1 }
+          if (Test-Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\CRYSTALLine.lnk')) {
+            Write-Output '::error::the Start menu entry is still there'; exit 1
+          }
+          Write-Output '::notice title=Windows::install.ps1 ran again and uninstalled cleanly'
