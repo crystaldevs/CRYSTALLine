@@ -109,6 +109,7 @@ _UPDATES_CHECK_KEY = "updates/check"
 _UPDATES_LAST_KEY = "updates/last_check"
 _UPDATES_LATEST_KEY = "updates/latest"
 _UPDATES_SKIPPED_KEY = "updates/skipped"
+_SHORTCUT_OFFERED_KEY = "shortcut/offered"
 
 
 def check_for_updates() -> bool:
@@ -162,7 +163,26 @@ def skip_version(version: str) -> None:
         pass
 
 
+def shortcut_offered() -> bool:
+    """Whether adding a shortcut to the Applications folder / Start menu has been offered."""
+    try:
+        value = _settings().value(_SHORTCUT_OFFERED_KEY, False)
+    except Exception:  # noqa: BLE001
+        return False
+    if isinstance(value, str):   # an ini file gives back "true"/"false"
+        return value.lower() == "true"
+    return bool(value)
+
+
+def remember_shortcut_offered() -> None:
+    try:
+        _settings().setValue(_SHORTCUT_OFFERED_KEY, True)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 __all__ = ["RECENT_LIMIT", "cell_choice", "check_for_updates", "forget_recent_files",
            "last_update_check", "recent_files", "remember_file", "remember_update_check",
            "section_open", "set_cell_choice", "set_check_for_updates", "set_section_open",
-           "skip_version", "skipped_version"]
+           "remember_shortcut_offered", "shortcut_offered", "skip_version",
+           "skipped_version"]

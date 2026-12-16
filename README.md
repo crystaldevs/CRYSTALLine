@@ -27,7 +27,23 @@ comments and requests for new features are all welcome.
 
 ## Installation
 
-Python 3.11 or newer, in an environment of its own:
+One line installs it. On macOS and Linux, in a terminal:
+
+```sh
+curl -fsSL https://crystaldevs.github.io/CRYSTALLine/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://crystaldevs.github.io/CRYSTALLine/install.ps1 | iex
+```
+
+It needs Python 3.11 or newer. It installs CRYSTALLine in a virtual environment
+of its own and adds it to the Applications folder, the Start menu or the
+applications menu. Running the line again updates it.
+
+Or with pip, in an environment of its own:
 
 ```sh
 conda create --name crystal python=3.12 && conda activate crystal

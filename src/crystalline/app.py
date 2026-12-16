@@ -65,6 +65,7 @@ def run(structure: Optional[Structure] = None) -> int:
     QTimer.singleShot(0, _warm_for_the_first_file)
     # Whether a newer release is out: a few seconds in, on a thread of its own.
     QTimer.singleShot(3000, window.start_update_check)
+    QTimer.singleShot(1500, window.offer_shortcut)
     return app.exec()
 
 

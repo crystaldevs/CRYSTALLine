@@ -746,6 +746,15 @@ def _build_help_menu(window) -> None:
     window._auto_update_action.toggled.connect(preferences.set_check_for_updates)
     help_menu.addAction(window._auto_update_action)
 
+    from crystalline import shortcut
+
+    help_menu.addSeparator()
+    shortcut_action = QAction(shortcut.menu_label() + "…", window)
+    shortcut_action.setToolTip("So CRYSTALLine can be started without a terminal")
+    shortcut_action.triggered.connect(window._add_shortcut)
+    help_menu.addAction(shortcut_action)
+    help_menu.setToolTipsVisible(True)
+
 
 def show_about(parent) -> None:
     """Help ▸ About: see :class:`~crystalline.ui.panels.about_dialog.AboutDialog`."""

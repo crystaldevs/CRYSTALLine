@@ -52,7 +52,11 @@ html_title = "CRYSTALLine"
 html_logo = "logo.png"      # the light-mode file; see html_theme_options["logo"]
 html_favicon = "_static/favicon.ico"
 html_static_path = ["_static"]
+# Served from the root of the site: the install scripts the install page
+# names, at https://crystaldevs.github.io/CRYSTALLine/install.sh and .ps1.
+html_extra_path = ["_extra"]
 html_css_files = ["custom.css"]
+html_js_files = ["install-tab.js"]
 html_baseurl = "https://crystaldevs.github.io/CRYSTALLine/"
 
 html_theme_options = {

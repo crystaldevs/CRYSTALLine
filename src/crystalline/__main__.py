@@ -11,12 +11,15 @@ from __future__ import annotations
 import sys
 
 _USAGE = """\
-usage: crystalline [file] [--check] [--version]
+usage: crystalline [file] [--check] [--version] [--shortcut] [--remove-shortcut]
 
-  file       a CRYSTAL .out/.gui/.f34 or a .cif to open on startup
-  --check    check this machine has what CRYSTALLine needs, and say what is
-             missing if not
-  --version  print the version and exit
+  file               a CRYSTAL .out/.gui/.f34 or a .cif to open on startup
+  --check            check this machine has what CRYSTALLine needs, and say
+                     what is missing if not
+  --version          print the version and exit
+  --shortcut         add CRYSTALLine to the Applications folder (macOS), the
+                     Start menu (Windows) or the applications menu (Linux)
+  --remove-shortcut  take that away again
 """
 
 
@@ -31,6 +34,10 @@ def main(argv=None) -> int:
 
         print(__version__)
         return 0
+    if "--shortcut" in argv or "--remove-shortcut" in argv:
+        from crystalline.shortcut import main as shortcut
+
+        return shortcut(argv)
     if "--check" in argv or "--doctor" in argv:
         from crystalline.diagnose import report
 

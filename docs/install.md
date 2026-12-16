@@ -3,6 +3,60 @@
 CRYSTALLine is on [PyPI](https://pypi.org/project/CRYSTALLine/). It needs
 **Python 3.11 or newer**.
 
+## With the installer
+
+One line installs it:
+
+::::{tab-set}
+
+:::{tab-item} macOS and Linux
+:sync: unix
+In a terminal:
+```sh
+curl -fsSL https://crystaldevs.github.io/CRYSTALLine/install.sh | sh
+```
+:::
+
+:::{tab-item} Windows
+:sync: windows
+In PowerShell:
+```powershell
+irm https://crystaldevs.github.io/CRYSTALLine/install.ps1 | iex
+```
+:::
+
+::::
+
+The installer finds a Python 3.11 or newer, makes a virtual environment of its
+own (`~/.crystalline` on macOS and Linux, `%LOCALAPPDATA%\CRYSTALLine` on
+Windows), installs CRYSTALLine there, and adds it to the Applications folder
+(macOS), the Start menu (Windows) or the applications menu (Linux). Nothing
+else on the machine is changed. If there is no suitable Python, it says where
+to get one: [python.org](https://www.python.org/downloads/) on macOS and
+Windows, the distribution's `python3` and `python3-venv` packages on Linux.
+
+Running the line again updates or repairs the installation. To remove it:
+
+::::{tab-set}
+
+:::{tab-item} macOS and Linux
+:sync: unix
+```sh
+curl -fsSL https://crystaldevs.github.io/CRYSTALLine/install.sh | sh -s -- --uninstall
+```
+:::
+
+:::{tab-item} Windows
+:sync: windows
+```powershell
+$env:CRYSTALLINE_UNINSTALL = 1; irm https://crystaldevs.github.io/CRYSTALLine/install.ps1 | iex
+```
+:::
+
+::::
+
+## With pip
+
 It should be installed in an environment of its own rather than in the system
 Python. Either a conda environment or a virtual environment may be used; conda
 also provides the Python version, whereas a virtual environment uses the
@@ -33,6 +87,11 @@ Then start it:
 ```sh
 crystalline
 ```
+
+`crystalline --shortcut` adds it to the Applications folder, the Start menu or
+the applications menu, so it can be started without a terminal;
+`crystalline --remove-shortcut` takes that away. CRYSTALLine also offers this
+once, the first time it starts.
 
 Any version from 3.11 onwards may be used, including 3.14; releases are made
 with 3.12.
