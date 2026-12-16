@@ -31,6 +31,8 @@ import pyvista as pv
 # start. These four are in modules PyVista has already loaded by this point.
 from vtkmodules.vtkCommonCore import VTK_FONT_FILE
 from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper, vtkPropAssembly
+from vtkmodules.vtkRenderingOpenGL2 import vtkOpenGLFXAAPass
+from vtkmodules.vtkInteractionWidgets import vtkOrientationMarkerWidget
 from ase.data import chemical_symbols
 
 from crystalline.core import elements
@@ -105,6 +107,54 @@ _ATOM_MATERIAL = dict(
     ambient=0.3,
     diffuse=0.6,
 )
+# The highlight on atoms and ellipsoids, (specular, specular power), by the
+# finish named in the settings: none on matte, a broad soft one on satin, a
+# small bright one on glossy.
+_FINISHES = {
+    "matte": (0.0, 1.0),
+    "satin": (_ATOM_MATERIAL["specular"], _ATOM_MATERIAL["specular_power"]),
+    "glossy": (1.0, 80.0),
+}
+
+# Shadows (screen-space ambient occlusion): how far in front of a point (Å)
+# another surface must be to shade it, and how many directions are sampled.
+# The pass reads depths back from the depth buffer, rounded; on a large sphere
+# a smaller bias lets the surface shade itself along the rounding steps, which
+# shows as concentric rings. This one clears them and still keeps the shadow
+# between atoms that touch. More samples are smoother and slower; this many
+# keep a drag on a large cell fluid.
+_OCCLUSION_BIAS = 0.1
+_OCCLUSION_SAMPLES = 128
+# How far the occlusion looks at full strength, in drawn atom radii. It also
+# darkens a sphere with nothing near it, the more the further it looks past
+# the sphere's own edge; measured on a lone sphere, the brightness its centre
+# keeps by that reach (in its radii). Past two radii the whole picture goes
+# muddy (half the light is gone at three), so full strength stops there. The
+# lights are raised to give back half of what a lone sphere loses (as a power
+# of it): that keeps the atoms of a packed cell as bright on average as with no
+# shadows, where giving it all back made them brighter.
+_SHADOW_REACH = 2.0
+_SHADOW_GIVE_BACK = 0.5
+_SHADOW_KEPT = ((0.0, 1.0), (0.5, 1.0), (0.75, 0.97), (1.0, 0.96), (1.5, 0.90), (2.0, 0.80))
+
+# The light kit's balance by lighting style: the share of its own intensity the
+# key light keeps, the rest going to (or coming from) the soft lights around it.
+_LIGHTING_STYLES = {"standard": 1.0, "soft": 0.4, "strong": 1.6}
+# Where the key light stands by direction, (azimuth, elevation) in degrees from
+# the line of sight, right and up positive. "above" is the kit as VTK makes it,
+# key light at (10, 50). The fill light goes to the other side, below.
+_LIGHT_DIRECTIONS = {
+    "above left": (-45.0, 45.0),
+    "above": None,
+    "above right": (45.0, 45.0),
+    "left": (-70.0, 10.0),
+    "front": (0.0, 0.0),
+    "right": (70.0, 10.0),
+}
+# The atom material's ambient and diffuse weights, which the light balance is
+# worked out for (see _ATOM_MATERIAL).
+_LIT_AMBIENT = 0.3
+_LIT_DIFFUSE = 0.6
 
 # Above these atom counts, bonds are not recomputed on every live position update
 # (animation frames / drag) — they refresh on commit instead — to avoid lag.
@@ -115,6 +165,15 @@ _ATOM_MATERIAL = dict(
 # animation. Hydrogen bonds cost far more (a per-hydrogen Python scan), so their
 # own limit stays low — unless the topology is frozen, in which case the scan
 # runs once per animation and each frame is only an array gather.
+# Sides of the band drawn around each sphere as its silhouette: fewer for a
+# large cell, where every atom's band is worked out again on each frame.
+_SILHOUETTE_SIDES = 48
+_SILHOUETTE_SIDES_LARGE = 24
+_SILHOUETTE_LARGE = 500
+# Sides of a bond tube (pyvista's default for ``tube``), which says how far in
+# from its radius the tube's flat faces lie.
+_BOND_TUBE_SIDES = 20
+
 _LIVE_BOND_MAX_ATOMS = 5000
 # Atoms moved by less than this (Å) have not moved: a millionth of a picometre,
 # far below anything drawn, and far above the rounding of a mode at rest.
@@ -136,7 +195,7 @@ _IMAGE_FRAC_TOL = 1e-3
 # them apart should be the letters and nothing else.
 _LATTICE_COLORS = ("#d62728", "#2ca02c", "#1f77b4")
 _LATTICE_LABELS = ("a", "b", "c")
-_CARTESIAN_LABELS = ("X", "Y", "Z")
+_CARTESIAN_LABELS = ("x", "y", "z")
 # Fixed arrow length (Å): the gizmo shows only the a/b/c *directions*, so it stays
 # the same size regardless of the lattice parameters (editing a/b/c must not
 # grow or shrink it). Comparable to a bond length, so it reads well beside atoms.
@@ -150,6 +209,9 @@ _LATTICE_LABEL_GAP = 0.1
 # Corner of the render window the gizmo occupies, as (xmin, ymin, xmax, ymax)
 # in normalised viewport coordinates: the lower left, about a quarter of each side.
 _GIZMO_VIEWPORT = (0.0, 0.0, 0.27, 0.27)
+# Where the x/y/z marker goes when the gizmo has that corner: the same size, just
+# above it. Not the lower right, where the colour bar of a density plot stands.
+_SECOND_MARKER_VIEWPORT = (0.0, 0.27, 0.27, 0.54)
 # The widget frames the marker by its bounds, which the letters move about in
 # as the view turns. An invisible sphere this many arrow lengths across holds
 # the frame still and wide enough for a letter on any side of any tip.
@@ -223,6 +285,14 @@ _APPEARANCE_ONLY_SETTINGS = frozenset({
     # updates — no actor and no geometry depends on either.
     "show_orientation_axes",
     "show_lattice_vectors",
+    # A render pass of the scene's: no actor or mesh depends on it.
+    "shadows",
+    "surface_finish",
+    "lighting",
+    "light_direction",
+    # Worked out for the camera before every frame anyway (_draw_silhouettes).
+    "silhouette_width",
+    "silhouette_color",
 })
 
 
@@ -243,13 +313,23 @@ def _appearance_only_change(previous: RenderSettings, current: RenderSettings) -
     return bool(changed) and changed <= _APPEARANCE_ONLY_SETTINGS
 
 
-def _sphere_resolution(n_atoms: int) -> int:
-    """Fewer triangles per sphere for larger systems, to keep rendering fast."""
-    if n_atoms <= 100:
-        return 32
-    if n_atoms <= 500:
-        return 16
-    return 8
+# Sphere vertices the automatic detail allows over the whole structure. At this
+# many a rebuild takes about 0.2 s, an animation frame 15 ms to move them, and
+# the spheres about 700 MB, graphics memory included: segments are cut, from
+# 32, only once the atoms would need more.
+_SPHERE_VERTEX_BUDGET = 2_000_000
+_AUTOMATIC_SEGMENTS = (32, 24, 16, 12, 8)
+
+
+def _sphere_resolution(n_atoms: int, detail: int = 0) -> int:
+    """Segments per sphere: ``detail`` if set, else the most that keeps
+    ``n_atoms`` spheres within :data:`_SPHERE_VERTEX_BUDGET`."""
+    if detail > 0:
+        return int(detail)
+    for segments in _AUTOMATIC_SEGMENTS:
+        if n_atoms * (segments * (segments - 2) + 2) <= _SPHERE_VERTEX_BUDGET:
+            return segments
+    return _AUTOMATIC_SEGMENTS[-1]
 
 
 class StructureRenderer:
@@ -265,7 +345,20 @@ class StructureRenderer:
         # positions/numbers/radii back both re-glyphing and pick→index mapping.
         self._atom_actor = None
         self._atom_mesh_obj = None    # kept so a live update can move its points
-        self._atom_follow = None      # (atom index, offset) per sphere vertex
+        # (atoms drawn as spheres, unit sphere, their radii): what the sphere
+        # points are rebuilt from when the atoms move (_place_spheres).
+        self._atom_follow = None
+        # Silhouettes: bands along the edges of the spheres and bonds as seen
+        # from the camera, worked out before each frame (_draw_silhouettes).
+        self._silhouette_actor = None
+        self._silhouette_mesh = None
+        self._silhouette_drawn = None     # what the bands on screen were worked out for
+        self._silhouette_faces = None     # (key, face array) of the current topology
+        self._silhouette_watch = None
+        self._sphere_index = np.empty(0, dtype=int)   # atoms drawn as spheres
+        self._sphere_segments = 0
+        self._bond_ends = None            # (start, end) points of the bonds drawn
+        self._geometry_version = 0        # moves on whenever atoms or bonds do
         self._positions: np.ndarray = np.empty((0, 3), dtype=float)
         self._numbers: np.ndarray = np.empty(0, dtype=int)
         self._radii: np.ndarray = np.empty(0, dtype=float)
@@ -283,6 +376,12 @@ class StructureRenderer:
         self._polyhedra_edge_follow = None
         self._label_actor = None
         self._arrow_actor = None
+        # The ambient-occlusion radius the plotter's render pass is set to, 0
+        # with none.
+        self._occlusion = 0.0
+        # (light, intensity, position) as the light kit made them, before the
+        # settings' lighting and direction move them (_apply_lighting).
+        self._light_base = None
         # (N, 3) eigenvector of the selected phonon mode, drawn as per-atom arrows.
         self._mode_vectors: Optional[np.ndarray] = None
         # (N,) Bloch phase of each atom's cell, when the mode is away from Gamma.
@@ -345,10 +444,14 @@ class StructureRenderer:
         # If set, the cell wireframe outlines this cell (the original unit cell)
         # instead of the structure's own cell — used when a supercell is shown.
         self._reference_cell: Optional[np.ndarray] = None
-        # Screen-space a/b/c gizmo. Outlives plotter.clear(), unlike an actor,
-        # so it is created once and its marker swapped on each rebuild.
+        # Screen-space markers: the corner one (the a/b/c gizmo, or x/y/z when
+        # it is shown alone) and the x/y/z marker above it. Widgets outlive
+        # plotter.clear(), unlike actors, so each is created once and its
+        # marker swapped on each rebuild.
         self._orientation_widget = None
-        self._marker_letters = None   # the shown marker's letters, turned each frame
+        self._second_marker_widget = None
+        self._marker_letters = None          # their letters, turned each frame
+        self._second_marker_letters = None
         # Crystalline-orbital isosurface: one actor per sign, kept so they can be
         # cleared without disturbing the rest of the scene.
         self._orbital_actors: list = []
@@ -404,6 +507,12 @@ class StructureRenderer:
         ):
             if actor is not None:
                 actor.GetProperty().SetOpacity(opacity)
+        specular, power = _finish(settings.surface_finish)
+        for actor in (self._atom_actor, self._adp_actor):
+            if actor is not None:
+                actor.GetProperty().SetSpecular(specular)
+                actor.GetProperty().SetSpecularPower(power)
+        self._set_silhouettes()
         if self._arrow_actor is not None:
             self._arrow_actor.GetProperty().SetColor(
                 *pv.Color(settings.mode_arrow_color).float_rgb
@@ -687,7 +796,7 @@ class StructureRenderer:
                 if not 0 <= index < len(self._structure):
                     continue
                 pos = self._structure.positions[index]
-                r = _sphere_radius(self._structure.numbers[index], self._settings.atom_scale) * 1.6
+                r = self._atom_radii(self._structure.numbers[index]) * 1.6
                 halo = pv.Sphere(radius=r, center=pos)
                 actor = self.plotter.add_mesh(
                     halo, color="yellow", opacity=0.35, name=f"__highlight_{index}__"
@@ -707,6 +816,10 @@ class StructureRenderer:
         """
         if not self.plotter.renderer.lights:
             self.plotter.enable_lightkit()
+            self._light_base = None
+        if self._light_base is None:
+            self._light_base = [(light, float(light.GetIntensity()), tuple(light.GetPosition()))
+                                for light in self.plotter.renderer.lights]
 
     def _apply_scene_settings(self) -> None:
         """Apply background, projection and the orientation-axes marker.
@@ -721,37 +834,122 @@ class StructureRenderer:
         except Exception:  # noqa: BLE001 - invalid colour string, etc.
             pass
         try:
-            if settings.parallel_projection:
+            # Only on a change: switching keeps the picture the same size by
+            # computing the zoom from the camera's distance, and in a parallel
+            # projection the zoom is not in the distance, so re-applying the
+            # projection it has would undo the user's zoom.
+            parallel = bool(self.plotter.camera.GetParallelProjection())
+            if settings.parallel_projection and not parallel:
                 self.plotter.enable_parallel_projection()
-            else:
+            elif parallel and not settings.parallel_projection:
                 self.plotter.disable_parallel_projection()
         except Exception:  # noqa: BLE001
             pass
+        self._apply_occlusion()
+        self._apply_lighting()
         self._update_orientation_marker()
 
+    def _apply_lighting(self) -> None:
+        """Set the light kit to the settings' lighting style and direction.
+
+        The style moves intensity between the key light, which models the
+        spheres, and the soft lights around it, keeping their sum; the
+        direction moves the key light, and the fill light to the side opposite.
+        Then everything is scaled so that a sphere comes out as bright on
+        average as under the kit VTK makes, and brighter by what shadows take
+        from a sphere with nothing near it: no style, direction or shadow
+        strength makes the picture darker or washes it out. With the
+        defaults the kit is exactly VTK's.
+        """
+        if not self._light_base:
+            return
+        settings = self._settings
+        lights = [light for light, _i, _p in self._light_base]
+        base = np.array([intensity for _l, intensity, _p in self._light_base])
+        where = np.array([position for _l, _i, position in self._light_base], dtype=float)
+        heads = np.array([light.GetLightType() == 1 for light in lights])   # VTK_LIGHT_TYPE_HEADLIGHT
+        where[heads] = (0.0, 0.0, 1.0)
+        key = int(np.argmax(np.where(heads, -1.0, base)))
+        others = np.arange(len(base)) != key
+
+        intensity = base.copy()
+        share = _LIGHTING_STYLES.get(settings.lighting, 1.0)
+        rest = base[others].sum()
+        intensity[key] = base[key] * share
+        if rest > 0:
+            intensity[others] *= max(base.sum() - intensity[key], 0.0) / rest
+
+        position = where.copy()
+        aim = _LIGHT_DIRECTIONS.get(settings.light_direction)
+        if aim is not None:
+            azimuth, elevation = aim
+            position[key] = _camera_light_position(azimuth, elevation)
+            below = ~heads & others & (where[:, 1] < -0.5)    # the fill light
+            position[below] = _camera_light_position(-azimuth, -min(elevation + 25.0, 75.0))
+
+        reference = _sphere_lighting(base, where)
+        lit = _sphere_lighting(intensity, position)
+        kept = np.interp(self._shadow_reach_in_radii(), *zip(*_SHADOW_KEPT)) ** _SHADOW_GIVE_BACK
+        wanted = (_LIT_AMBIENT + _LIT_DIFFUSE * reference) / kept
+        scale = (wanted - _LIT_AMBIENT) / (_LIT_DIFFUSE * lit) if lit > 0 else 1.0
+        for light, value, place in zip(lights, intensity * scale, position):
+            light.SetIntensity(float(value))
+            if light.GetLightType() != 1:
+                light.SetPosition(*place)
+
+    def _typical_radius(self) -> float:
+        """The median drawn atom radius (Å), which shadows are scaled to."""
+        if self._structure is None or len(self._structure) == 0:
+            return 0.5
+        return float(np.median(self._atom_radii(np.asarray(self._structure.numbers))))
+
+    def _shadow_reach_in_radii(self) -> float:
+        """How far the shadows look, in drawn atom radii (0 with none)."""
+        return min(max(float(self._settings.shadows), 0.0), 1.0) * _SHADOW_REACH
+
+    def _apply_occlusion(self) -> None:
+        """Put the plotter's ambient-occlusion pass at the shadows' reach.
+
+        VTK's screen-space pass: it reads the depth buffer of what is drawn, so
+        it costs the same however many atoms there are, and leaves translucent
+        surfaces and the corner widget as they are. Its radius follows the size
+        the atoms are drawn at, so a strength looks the same on balls and
+        sticks as on space-filling spheres. The pass turns VTK's multisampling
+        off, which left every edge jagged; an FXAA pass after it smooths them.
+        """
+        radius = round(self._shadow_reach_in_radii() * self._typical_radius(), 4)
+        if radius == self._occlusion:
+            return
+        try:
+            self.plotter.disable_ssao()
+            if radius > 0:
+                self.plotter.enable_ssao(radius=radius, bias=_OCCLUSION_BIAS,
+                                         kernel_size=_OCCLUSION_SAMPLES, blur=True)
+                smoothing = vtkOpenGLFXAAPass()
+                smoothing.SetDelegatePass(self.plotter.renderer.GetPass())
+                self.plotter.renderer.SetPass(smoothing)
+        except Exception:  # noqa: BLE001 - a plotter without render passes draws without it
+            return
+        self._occlusion = radius
+
     def _update_orientation_marker(self) -> None:
-        """Put the right marker in the one corner widget — or empty it.
+        """Show the a/b/c gizmo and the x/y/z marker the settings ask for.
 
-        A VTK renderer has a *single* orientation-marker widget, so the a/b/c
-        gizmo and the x/y/z marker are two candidates for one slot. Both are
-        decided here and shown through our own widget, and nothing else may
-        touch it. In particular ``plotter.add_axes()`` must not be called: it
-        builds a *second* widget and, on the way, shrinks the one it replaces to
-        a 0.0001-wide viewport before forgetting it. Turning the gizmo off and
-        on again therefore re-enabled that discarded widget — the gizmo came
-        back in a corner too small to see, with the xyz marker still drawn
-        underneath it.
-
-        The lattice gizmo wins when it is on: it says everything the xyz marker
-        does, and says it about the actual cell. When it has nothing to draw —
-        a molecule, or a structure with no lattice — the xyz marker takes the
-        corner instead, so asking for an orientation marker always gets one.
+        Each has its own widget. The first marker shown takes the lower-left
+        corner — the gizmo when there is a cell to draw it for — and the x/y/z
+        marker, shown with it, goes just above. Neither widget is made by
+        ``plotter.add_axes()``, which builds pyvista's own widget and, on the
+        way, shrinks the one it replaces to a 0.0001-wide viewport before
+        forgetting it: turning a marker off and on again then re-enabled that
+        discarded widget, in a corner too small to see. The corner widget is
+        made once by ``add_orientation_widget`` and the second one by hand
+        (:meth:`_set_second_marker`), so pyvista never replaces either.
         """
         settings = self._settings
-        marker = self._lattice_marker() if settings.show_lattice_vectors else None
-        if marker is None and settings.show_orientation_axes:
-            marker = self._cartesian_marker()
-        self._set_orientation_widget(marker)
+        lattice = self._lattice_marker() if settings.show_lattice_vectors else None
+        cartesian = self._cartesian_marker() if settings.show_orientation_axes else None
+        self._set_orientation_widget(lattice if lattice is not None else cartesian)
+        self._set_second_marker(cartesian if lattice is not None else None)
 
     def _rebuild(self) -> None:
         # Preserve the current view across the rebuild. clear() drops pyvista's
@@ -767,6 +965,12 @@ class StructureRenderer:
         self._atom_actor = None
         self._atom_mesh_obj = None
         self._atom_follow = None
+        self._silhouette_actor = None
+        self._silhouette_mesh = None
+        self._silhouette_drawn = None
+        self._sphere_index = np.empty(0, dtype=int)
+        self._bond_ends = None
+        self._geometry_version += 1
         self._positions = np.empty((0, 3), dtype=float)
         self._numbers = np.empty(0, dtype=int)
         self._radii = np.empty(0, dtype=float)
@@ -805,7 +1009,7 @@ class StructureRenderer:
         settings = self._settings
         self._positions = np.asarray(struct.positions, dtype=float)
         self._numbers = np.asarray(struct.numbers, dtype=int)
-        self._radii = _sphere_radius(self._numbers, settings.atom_scale)
+        self._radii = self._atom_radii(self._numbers)
         self._draw_adp_ellipsoids()  # decides which atoms _draw_atoms skips
         self._draw_atoms()
 
@@ -818,6 +1022,7 @@ class StructureRenderer:
         # later move to where they already are must not be read as "nothing has
         # changed" when the reference has changed under them.
         self._bonded_from = self._bonding_geometry().copy()
+        self._set_silhouettes()
         # A coordination polyhedron is a large translucent solid centred on an
         # atom, and an ADP ellipsoid is a couple of tenths of an Angstrom sitting
         # inside it — the polyhedron swallows it whole. When the ellipsoids are
@@ -892,38 +1097,51 @@ class StructureRenderer:
         """
         self._atom_mesh_obj = None
         self._atom_follow = None
+        self._sphere_index = np.empty(0, dtype=int)
+        self._geometry_version += 1
         shown = self._sphere_atoms()
         if not shown.any():
             return None
-        resolution = _sphere_resolution(len(self._numbers))
+        resolution = _sphere_resolution(len(self._numbers), self._settings.sphere_detail)
         template = pv.Sphere(radius=1.0, theta_resolution=resolution, phi_resolution=resolution)
         unit = np.asarray(template.points, dtype=float)
         template_faces = np.asarray(template.faces, dtype=np.int64).reshape(-1, 4)
 
         index = np.nonzero(shown)[0]
-        # (n_shown, n_unit, 3): each atom's sphere, scaled by its own radius. This
-        # is also the per-vertex offset from its atom, which is what stays
-        # constant while the atoms move.
-        offsets = self._radii[index][:, None, None] * unit[None, :, :]
-        points = (self._positions[index][:, None, :] + offsets).reshape(-1, 3)
+        # Each atom's sphere is the unit sphere scaled by its radius, about its
+        # centre. In single precision, as the graphics card draws it anyway.
+        follow = (index, unit, self._radii[index].copy())
+        points = np.empty((len(index) * len(unit), 3), dtype=np.float32)
+        _place_spheres(points, self._positions, follow)
 
         faces = np.tile(template_faces, (len(index), 1))
         faces[:, 1:] += np.repeat(
             np.arange(len(index)) * len(unit), len(template_faces)
         )[:, None]
 
-        mesh = pv.PolyData(points, faces.ravel())
+        mesh = pv.PolyData(points, faces.ravel(), deep=False)
         mesh["rgb"] = np.repeat(self._rgb_for(self._numbers[index]), len(unit), axis=0)
+        # A sphere's normals are its unit offsets, the same wherever the atom
+        # is, so they are given rather than worked out: VTK's normals filter
+        # took most of the build, drew a copy of the whole mesh, and ran
+        # again on every animation frame and drag event as the points moved.
+        mesh.point_data.set_array(
+            np.tile(unit.astype(np.float32), (len(index), 1)), "Normals")
+        mesh.point_data.active_normals_name = "Normals"
         self._atom_mesh_obj = mesh
-        self._atom_follow = (np.repeat(index, len(unit)), offsets.reshape(-1, 3))
-        return self.plotter.add_mesh(
+        self._atom_follow = follow
+        self._sphere_index = index
+        self._sphere_segments = resolution
+        actor = self.plotter.add_mesh(
             mesh,
             scalars="rgb",
             rgb=True,
             opacity=self._settings.atom_opacity,
             render=False,
-            **_ATOM_MATERIAL,
+            **{**self._atom_material(), "smooth_shading": False},
         )
+        actor.GetProperty().SetInterpolationToGouraud()   # shaded by the normals given
+        return actor
 
     def _reglyph_atoms(self) -> None:
         """Move the drawn atoms onto the current positions (no render).
@@ -940,15 +1158,190 @@ class StructureRenderer:
         """
         follow = self._atom_follow
         if self._atom_mesh_obj is not None and follow is not None:
-            index, offset = follow
+            index = follow[0]
             if len(index) == 0 or int(index.max()) < len(self._positions):
-                self._atom_mesh_obj.points = self._positions[index] + offset
+                _place_spheres(self._atom_mesh_obj.points, self._positions, follow)
+                self._atom_mesh_obj.GetPoints().Modified()
+                self._geometry_version += 1
                 return
         if self._atom_actor is not None:
             self.plotter.remove_actor(self._atom_actor, render=False)
         self._atom_actor = None
         if len(self._positions):
             self._atom_actor = self._build_atom_glyph_actor()
+
+    def _atom_radii(self, numbers) -> np.ndarray:
+        """Drawn sphere radii of atomic number(s) ``numbers``, as the settings say."""
+        return _sphere_radius(numbers, self._settings.atom_scale, self._settings.atom_radii)
+
+    def _atom_material(self) -> dict:
+        """The material of atoms and ellipsoids, with the settings' finish."""
+        specular, power = _finish(self._settings.surface_finish)
+        return {**_ATOM_MATERIAL, "specular": specular, "specular_power": power}
+
+    def _set_silhouettes(self) -> None:
+        """Add or remove the silhouette actor as the settings ask (no render).
+
+        The bands themselves are worked out by :meth:`_draw_silhouettes` as each
+        frame starts, for the camera of that frame.
+        """
+        settings = self._settings
+        if settings.silhouette_width <= 0 or self._structure is None:
+            if self._silhouette_actor is not None:
+                self.plotter.remove_actor(self._silhouette_actor, render=False)
+            self._silhouette_actor = None
+            self._silhouette_mesh = None
+            self._silhouette_drawn = None
+            return
+        if self._silhouette_actor is None:
+            self._silhouette_mesh = pv.PolyData()
+            mapper = vtkPolyDataMapper()
+            mapper.SetInputData(self._silhouette_mesh)
+            mapper.ScalarVisibilityOff()
+            actor = vtkActor()
+            actor.SetMapper(mapper)
+            actor.GetProperty().LightingOff()
+            actor.SetUseBounds(False)   # framing the view is about the atoms
+            self.plotter.add_actor(actor, reset_camera=False, render=False, pickable=False)
+            self._silhouette_actor = actor
+            self._silhouette_drawn = None
+            self._watch_silhouettes()
+        self._silhouette_actor.GetProperty().SetColor(
+            *pv.Color(settings.silhouette_color).float_rgb)
+        self._silhouette_drawn = None    # the width may have changed
+
+    def _watch_silhouettes(self) -> None:
+        """Work the silhouettes out as each frame starts (one observer, kept
+        through a weak reference, as for the colour bar)."""
+        if self._silhouette_watch is not None:
+            return
+        me = weakref.ref(self)
+
+        def before_render(renderer, _event) -> None:
+            this = me()
+            if this is not None:
+                this._draw_silhouettes(renderer)
+
+        self._silhouette_watch = self.plotter.renderer.AddObserver("StartEvent", before_render)
+
+    def _view_height(self, renderer) -> float:
+        """The height of the view in screen points: the widget's, so a picture
+        drawn larger for an export keeps the lines as wide, relative to it,
+        as on screen. A bare off-screen plotter has only its window."""
+        height = getattr(self.plotter, "height", None)
+        if callable(height):
+            try:
+                return float(height())
+            except Exception:  # noqa: BLE001 - a widget already torn down
+                pass
+        return float(renderer.GetSize()[1])
+
+    def _draw_silhouettes(self, renderer) -> None:
+        """Fit the silhouette bands to this frame's camera (before it is drawn).
+
+        What ChimeraX draws at depth jumps, done in geometry: the edge of a
+        sphere seen from the camera is a circle, and of a bond tube two lines
+        along its sides, so each gets a flat band facing the camera just
+        outside that edge, a set number of screen points wide. The band is at
+        the depth of the edge, so it shows against whatever lies behind and is
+        hidden by whatever lies in front — the outline of the picture and the
+        lines where one atom passes in front of another, and none where two
+        atoms merely touch. It starts a little inside the edge, where a coarse
+        sphere's flat facets leave the true circle, so no gap opens between
+        them.
+        """
+        mesh = self._silhouette_mesh
+        if mesh is None or self._silhouette_actor is None:
+            return
+        camera = renderer.GetActiveCamera()
+        view_height = self._view_height(renderer)
+        if view_height <= 0:
+            return
+        parallel = bool(camera.GetParallelProjection())
+        key = (camera.GetPosition(), camera.GetFocalPoint(), camera.GetViewUp(), parallel,
+               camera.GetParallelScale(), camera.GetViewAngle(), view_height,
+               self._settings.silhouette_width, self._geometry_version)
+        if key == self._silhouette_drawn:
+            return
+        self._silhouette_drawn = key
+
+        eye = np.asarray(camera.GetPosition(), dtype=float)
+        forward = np.asarray(camera.GetDirectionOfProjection(), dtype=float)
+        up = np.asarray(camera.GetViewUp(), dtype=float)
+        points_wide = float(self._settings.silhouette_width)
+        if parallel:
+            per_point = 2.0 * camera.GetParallelScale() / view_height
+        else:
+            per_point = 2.0 * np.tan(np.radians(camera.GetViewAngle()) / 2.0) / view_height
+
+        def world_width(centres):
+            """The band width in ångström at ``centres`` (depth matters in perspective)."""
+            if parallel:
+                return np.full(len(centres), points_wide * per_point)
+            depth = np.clip((centres - eye) @ forward, 1e-6, None)
+            return points_wide * per_point * depth
+
+        def towards(centres):
+            """Unit line of sight to each of ``centres``."""
+            if parallel:
+                return np.repeat(forward[None, :], len(centres), axis=0)
+            sight = centres - eye
+            return sight / np.linalg.norm(sight, axis=1, keepdims=True)
+
+        parts, faces, count = [], [], 0
+        index = self._sphere_index
+        if len(index):
+            centres = self._positions[index]
+            radii = self._radii[index]
+            sight = towards(centres)
+            if parallel:
+                rim, middle = radii, centres
+            else:
+                # In perspective the edge is the circle where the sight lines
+                # graze the sphere, a little nearer the eye than its centre.
+                distance = np.linalg.norm(centres - eye, axis=1)
+                ratio = np.clip(radii / np.maximum(distance, 1e-9), 0.0, 0.999)
+                rim = radii * np.sqrt(1.0 - ratio ** 2)
+                middle = centres - sight * (radii * ratio)[:, None]
+            sides = (_SILHOUETTE_SIDES_LARGE if len(index) > _SILHOUETTE_LARGE
+                     else _SILHOUETTE_SIDES)
+            inset = np.cos(np.pi / max(self._sphere_segments - 1, 3))
+            across = np.cross(sight, up)
+            across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-12)
+            upward = np.cross(across, sight)
+            angle = np.linspace(0.0, 2.0 * np.pi, sides, endpoint=False)
+            ring = (np.cos(angle)[None, :, None] * across[:, None, :]
+                    + np.sin(angle)[None, :, None] * upward[:, None, :])     # (n, sides, 3)
+            inner = middle[:, None, :] + ring * (rim * inset)[:, None, None]
+            outer = middle[:, None, :] + ring * (rim + world_width(middle))[:, None, None]
+            parts.append(np.concatenate([inner, outer], axis=1).reshape(-1, 3))
+            faces.append(("rings", len(index), sides))
+            count += len(index) * 2 * sides
+        if self._bond_ends is not None and len(self._bond_ends[0]):
+            start, end = self._bond_ends
+            middle = (start + end) / 2.0
+            sight = towards(middle)
+            side = np.cross(end - start, sight)
+            length = np.linalg.norm(side, axis=1, keepdims=True)
+            side = np.where(length > 1e-9, side / np.maximum(length, 1e-12), 0.0)
+            radius = float(self._settings.bond_radius)
+            near = side * radius * np.cos(np.pi / _BOND_TUBE_SIDES)
+            far = side * (radius + world_width(middle))[:, None]
+            strips = np.stack([start + near, end + near, end + far, start + far,
+                               start - near, end - near, end - far, start - far], axis=1)
+            parts.append(strips.reshape(-1, 3))
+            faces.append(("bonds", len(start), count))
+            count += len(start) * 8
+        if not parts:
+            mesh.points = np.empty((0, 3))
+            mesh.faces = np.empty(0, dtype=np.int64)
+            self._silhouette_faces = None
+            return
+        topology = tuple(faces)
+        if self._silhouette_faces is None or self._silhouette_faces[0] != topology:
+            self._silhouette_faces = (topology, _silhouette_faces(topology))
+        mesh.points = np.concatenate(parts)
+        mesh.faces = self._silhouette_faces[1]
 
     def _rgb_for(self, numbers: np.ndarray) -> np.ndarray:
         """Per-atom uint8 RGB rows (Jmol colours with the settings' overrides applied)."""
@@ -962,13 +1355,19 @@ class StructureRenderer:
 
     def _draw_bonds(self, positions: np.ndarray, numbers: np.ndarray) -> None:
         radius, tol = self._settings.bond_radius, self._settings.bond_tolerance
-        mesh = _bond_mesh(positions, numbers, radius, tol, pairs=self._bond_pairs(numbers, tol))
+        pairs = self._bond_pairs(numbers, tol)
+        if pairs is None:
+            pairs = _bonded_pairs(positions, numbers, tol)
+        mesh = _bond_mesh(positions, numbers, radius, tol, pairs=pairs)
         if mesh is None:
             return
         self._bond_actor = self.plotter.add_mesh(
             mesh, color=self._settings.bond_color, smooth_shading=True, render=False
         )
         self._bond_actor.SetPickable(False)  # only atoms are pick targets
+        i, j = pairs
+        self._bond_ends = (positions[i].copy(), positions[j].copy())
+        self._geometry_version += 1
 
     def _bond_pairs(self, numbers: np.ndarray, tolerance: float) -> Optional[tuple]:
         """Bonded pairs to draw, or ``None`` to derive them from the live frame.
@@ -1857,7 +2256,7 @@ class StructureRenderer:
         spots, index = np.unique(np.round(images[keep] - np.outer(distance[keep], normal), 3),
                                  axis=0, return_index=True)
         kinds = kinds[keep][index]
-        radii = _sphere_radius(kinds, self._settings.atom_scale)
+        radii = self._atom_radii(kinds)
         cloud = pv.PolyData(spots + _CUTAWAY_BEHIND * normal)
         cloud.point_data["radius"] = _IN_PLANE_MARKER * radii
         cloud.point_data["rgb"] = self._rgb_for(kinds)
@@ -2134,7 +2533,9 @@ class StructureRenderer:
         """Replace the bond mesh for a new set of positions (no render here)."""
         if self._bond_actor is not None:
             self.plotter.remove_actor(self._bond_actor, render=False)
-            self._bond_actor = None
+        self._bond_actor = None
+        self._bond_ends = None
+        self._geometry_version += 1
         if self._settings.show_bonds:
             self._draw_bonds(positions, self._structure.numbers)
 
@@ -2237,7 +2638,7 @@ class StructureRenderer:
         shown = self._ellipsoid_atoms()
         if not shown.any():
             return
-        resolution = _sphere_resolution(len(self._numbers))
+        resolution = _sphere_resolution(len(self._numbers), self._settings.sphere_detail)
         template = pv.Sphere(radius=1.0, theta_resolution=resolution, phi_resolution=resolution)
         unit = np.asarray(template.points, dtype=float)
         faces = np.asarray(template.faces, dtype=np.int64).reshape(-1, 4)
@@ -2271,7 +2672,7 @@ class StructureRenderer:
             rgb=True,
             opacity=self._settings.adp_opacity,
             render=False,
-            **_ATOM_MATERIAL,
+            **self._atom_material(),
         )
 
     def _update_adp_ellipsoids(self, positions: np.ndarray) -> None:
@@ -2422,14 +2823,13 @@ class StructureRenderer:
         return _axes_marker(axes)
 
     def _cartesian_marker(self):
-        """The x/y/z marker, for a structure with no lattice to show instead.
+        """The x/y/z marker: the cartesian frame, shown alone or beside the gizmo.
 
-        Built here rather than taken from ``pv.create_axes_marker``: the two
-        markers share one corner, one at a time, and the stock one is drawn to a
-        different plan — thin line shafts, small cones, black letters — so the
-        corner changed its whole appearance depending on which was in it. Same
-        arrows, same lettering, same colours; only the letters differ, which is
-        the one thing that should.
+        Built here rather than taken from ``pv.create_axes_marker``, which is
+        drawn to a different plan — thin line shafts, small cones, black
+        capitals — so the two markers looked unrelated. Same arrows, same
+        lettering, same colours; only the letters differ, which is the one
+        thing that should.
         """
         return _axes_marker([
             (direction, label, colour)
@@ -2466,10 +2866,37 @@ class StructureRenderer:
         widget.SetViewport(*_GIZMO_VIEWPORT)
         widget.SetEnabled(1)
 
+    def _set_second_marker(self, marker: Optional[_Marker]) -> None:
+        """Show ``marker`` above the corner one (``None`` hides it).
+
+        Its own ``vtkOrientationMarkerWidget``, made as pyvista makes the corner
+        one but not through it, since pyvista keeps a single widget per
+        renderer and would drop the corner one for it.
+        """
+        self._second_marker_letters = marker.letters if marker is not None else None
+        widget = self._second_marker_widget
+        if marker is None:
+            if widget is not None:
+                widget.SetEnabled(0)
+            return
+        if widget is None:
+            iren = getattr(self.plotter, "iren", None)
+            if iren is None or self._orientation_widget is None:
+                return   # a bare off-screen plotter: nowhere to put a widget
+            widget = vtkOrientationMarkerWidget()
+            widget.SetInteractor(iren.interactor)
+            widget.SetCurrentRenderer(self.plotter.renderer)
+            self._second_marker_widget = widget
+        widget.SetOrientationMarker(marker.assembly)
+        widget.SetViewport(*_SECOND_MARKER_VIEWPORT)
+        widget.SetEnabled(1)
+        widget.SetInteractive(False)
+
     def _face_marker_letters(self, *_event) -> None:
-        letters = getattr(self, "_marker_letters", None)
-        if letters is not None:
-            letters.face(self.plotter.renderer.GetActiveCamera())
+        camera = self.plotter.renderer.GetActiveCamera()
+        for letters in (self._marker_letters, self._second_marker_letters):
+            if letters is not None:
+                letters.face(camera)
 
 
 # ── free helpers ─────────────────────────────────────────────────────────
@@ -3080,10 +3507,13 @@ def _fitted_patch(plane):
                     i_resolution=1, j_resolution=1)
 
 
-def _sphere_radius(z, scale: float = _ATOM_SCALE):
-    """Drawn sphere radius for atomic number(s) ``z`` (scalar or array in → same out)."""
+def _sphere_radius(z, scale: float = _ATOM_SCALE, radii: str = "covalent"):
+    """Drawn sphere radius for atomic number(s) ``z`` (scalar or array in → same
+    out): ``scale`` times the covalent radius, or the van der Waals one for
+    ``radii="vdw"``."""
     scalar = np.isscalar(z) or np.asarray(z).ndim == 0
-    drawn = elements.radii(z) * scale
+    table = elements.vdw_radii if radii == "vdw" else elements.radii
+    drawn = table(z) * scale
     return float(drawn[0]) if scalar else drawn
 
 
@@ -3158,6 +3588,80 @@ def _bonded_pairs(positions: np.ndarray, numbers: np.ndarray, tolerance: float):
     numbers = np.asarray(numbers, dtype=int)
     both_cations = _cation_contact(numbers[i], numbers[j])
     return i[~both_cations], j[~both_cations]
+
+
+def _camera_light_position(azimuth: float, elevation: float) -> tuple:
+    """Where a camera light stands, seen from the scene: degrees right and up of the
+    line of sight, in the camera's frame (x right, y up, z to the viewer)."""
+    a, e = np.radians(azimuth), np.radians(elevation)
+    return (float(np.cos(e) * np.sin(a)), float(np.sin(e)), float(np.cos(e) * np.cos(a)))
+
+
+def _hemisphere(count: int = 2000) -> np.ndarray:
+    """Normals spread evenly over the half of a sphere that faces the viewer."""
+    k = np.arange(count) + 0.5
+    z = k / count                                   # even in z: even in area
+    phi = k * np.pi * (3.0 - np.sqrt(5.0))
+    ring = np.sqrt(1.0 - z ** 2)
+    return np.stack([ring * np.cos(phi), ring * np.sin(phi), z], axis=1)
+
+
+_HEMISPHERE = _hemisphere()
+
+
+def _sphere_lighting(intensity: np.ndarray, position: np.ndarray) -> float:
+    """How brightly directional lights light a sphere, as the eye sees it on average.
+
+    Diffuse light, summed over the lights, averaged over the visible half of
+    the sphere weighted by how much of the picture each part covers.
+    """
+    towards = np.asarray(position, dtype=float)
+    towards = towards / np.maximum(np.linalg.norm(towards, axis=1, keepdims=True), 1e-12)
+    facing = np.clip(_HEMISPHERE @ towards.T, 0.0, None) @ np.asarray(intensity, dtype=float)
+    weight = _HEMISPHERE[:, 2]
+    return float((facing * weight).sum() / weight.sum())
+
+
+def _place_spheres(points: np.ndarray, positions: np.ndarray, follow: tuple) -> None:
+    """Write the sphere vertices for atoms at ``positions`` into ``points``.
+
+    ``follow`` is (atoms drawn, unit sphere, their radii); ``points`` holds each
+    atom's sphere in turn. Written in place, with no array the size of the mesh
+    made on the way: this runs on every animation frame and drag event.
+    """
+    index, unit, radii = follow
+    spheres = points.reshape(len(index), len(unit), 3)
+    np.multiply(radii[:, None, None], unit[None, :, :], out=spheres, casting="unsafe")
+    spheres += positions[index][:, None, :]
+
+
+def _finish(name: str) -> tuple:
+    """(specular, specular power) of a finish; satin for a name it doesn't know."""
+    return _FINISHES.get(name, _FINISHES["satin"])
+
+
+def _silhouette_faces(topology: tuple) -> np.ndarray:
+    """The quads of the silhouette bands laid out by ``_draw_silhouettes``.
+
+    ``("rings", n, sides)``: ``n`` annuli, each ``sides`` inner points then
+    ``sides`` outer ones. ``("bonds", m, first)``: ``m`` bonds of two strips of
+    four points each, from point ``first`` on.
+    """
+    blocks = []
+    for kind, n, extra in topology:
+        if kind == "rings":
+            sides = extra
+            step = np.arange(sides)
+            following = (step + 1) % sides
+            quad = np.stack([step, following, following + sides, step + sides], axis=1)
+            base = (np.arange(n) * 2 * sides)[:, None, None]
+            blocks.append((quad[None, :, :] + base).reshape(-1, 4))
+        else:
+            first = extra
+            base = first + np.arange(2 * n)[:, None] * 4
+            blocks.append(base + np.arange(4)[None, :])
+    quads = np.concatenate(blocks)
+    return np.hstack([np.full((len(quads), 1), 4), quads]).astype(np.int64).ravel()
 
 
 def _bond_mesh(

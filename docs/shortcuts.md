@@ -97,6 +97,7 @@ The entries are enabled when the output contains the corresponding data; see
 | **VIEW** | look down **a**, **b** or **c**, or down **a\***, **b\*** or **c\*** (the bc, ca or ab face square-on); fit everything back in view |
 | **ROTATE** | turn the scene by a fixed step (15° by default, set beside it) |
 | **CONV. CELL** | crystallographic cell on, primitive cell off |
+| **STYLE** | Standard, Toon, Glossy or Custom: atom size, finish, lighting, shadows and silhouettes together |
 
-The Brillouin-zone window has the same groups, for **k**<sub>x</sub>,
+The Brillouin-zone window has the **VIEW** and **ROTATE** groups, for **k**<sub>x</sub>,
 **k**<sub>y</sub> and **k**<sub>z</sub>.

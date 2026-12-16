@@ -367,11 +367,9 @@ def test_a_head_on_axis_puts_its_letter_where_the_others_are_not():
 
 
 def test_both_corner_markers_are_drawn_to_one_plan():
-    """They share one corner, one at a time: the a/b/c gizmo when there is a
-    cell, x/y/z when there is not. The corner used to change its whole
-    appearance between the two — pyvista's stock marker is thin line shafts,
-    small cones and black letters — so both are built here, and only the
-    letters tell them apart."""
+    """The a/b/c gizmo and the x/y/z marker are drawn alike. pyvista's stock
+    marker is thin line shafts, small cones and black letters, unlike the
+    gizmo, so both are built here, and only the letters tell them apart."""
     renderer = StructureRenderer(pv.Plotter(off_screen=True))
     renderer.set_structure(Structure.from_ase(bulk("NaCl", "rocksalt", a=5.64)))
     lattice, cartesian = renderer._lattice_marker(), renderer._cartesian_marker()
@@ -1718,9 +1716,8 @@ def test_toggling_the_gizmo_off_and_on_leaves_it_visible():
 
 
 def test_a_structure_with_no_lattice_still_gets_an_orientation_marker():
-    """The two markers share one slot, and the gizmo has first claim — but when
-    it has nothing to draw the xyz marker must take the corner rather than the
-    corner going empty."""
+    """The gizmo has first claim on the corner — but when it has nothing to
+    draw the xyz marker must take the corner rather than the corner going empty."""
     from ase.build import molecule
 
     renderer = StructureRenderer(pv.Plotter(off_screen=True))
@@ -1731,6 +1728,49 @@ def test_a_structure_with_no_lattice_still_gets_an_orientation_marker():
     assert renderer._lattice_marker() is None  # no cell to draw arrows for
     assert renderer._orientation_widget is not None
     assert renderer._orientation_widget.GetEnabled()
+
+
+def test_the_gizmo_and_the_xyz_marker_can_be_shown_together():
+    """Each in its own widget: the gizmo keeps the corner, x/y/z goes above it,
+    and pyvista's one widget is still the corner one."""
+    from crystalline.viz.renderer import _GIZMO_VIEWPORT, _SECOND_MARKER_VIEWPORT
+
+    renderer = StructureRenderer(pv.Plotter(off_screen=True))
+    renderer.set_settings(RenderSettings(show_lattice_vectors=True,
+                                         show_orientation_axes=True))
+    renderer.set_structure(Structure.from_ase(bulk("NaCl", "rocksalt", a=5.64)))
+
+    corner, second = renderer._orientation_widget, renderer._second_marker_widget
+    assert corner.GetEnabled() and second.GetEnabled()
+    assert tuple(corner.GetViewport()) == _GIZMO_VIEWPORT
+    assert tuple(second.GetViewport()) == _SECOND_MARKER_VIEWPORT
+    assert renderer.plotter.renderer.axes_widget is corner
+    assert renderer._marker_letters is not renderer._second_marker_letters
+
+    renderer.set_settings(RenderSettings(show_lattice_vectors=True,
+                                         show_orientation_axes=False))
+    assert corner.GetEnabled() and not second.GetEnabled()
+    renderer.set_settings(RenderSettings(show_lattice_vectors=True,
+                                         show_orientation_axes=True))
+    assert renderer._second_marker_widget is second and second.GetEnabled()
+
+
+def test_the_xyz_marker_alone_takes_the_corner():
+    from crystalline.viz.renderer import _GIZMO_VIEWPORT
+
+    renderer = StructureRenderer(pv.Plotter(off_screen=True))
+    renderer.set_settings(RenderSettings(show_lattice_vectors=False,
+                                         show_orientation_axes=True))
+    renderer.set_structure(Structure.from_ase(bulk("NaCl", "rocksalt", a=5.64)))
+    assert renderer._orientation_widget.GetEnabled()
+    assert tuple(renderer._orientation_widget.GetViewport()) == _GIZMO_VIEWPORT
+    assert renderer._second_marker_widget is None or not renderer._second_marker_widget.GetEnabled()
+
+
+def test_the_cartesian_axes_are_lettered_in_lower_case():
+    from crystalline.viz.renderer import _CARTESIAN_LABELS
+
+    assert _CARTESIAN_LABELS == ("x", "y", "z")
 
 
 def test_turning_both_markers_off_empties_the_corner():
@@ -2375,3 +2415,382 @@ def test_no_polyhedron_has_more_than_eight_corners():
     assert mesh is not None
     assert len(np.unique(np.round(np.asarray(mesh.points), 3), axis=0)) == 6   # one TiO6
     assert POLYHEDRON_MAX_VERTICES == 8
+
+
+# ── ambient occlusion ─────────────────────────────────────────────────────
+def _occlusion_pass(plotter):
+    """The SSAO pass VTK is running on ``plotter``, or ``None``."""
+    passes = plotter.renderer._render_passes
+    return passes._ssao_pass
+
+
+def _shot(plotter):
+    from crystalline.viz.export import capture_view
+
+    plotter.render()
+    return capture_view(plotter).astype(int)
+
+
+def test_shadows_are_off_by_default():
+    renderer = StructureRenderer(pv.Plotter(off_screen=True, window_size=(200, 200)))
+    renderer.set_structure(Structure.from_ase(bulk("NaCl", "rocksalt", a=5.64, cubic=True)))
+    assert renderer.settings.shadows == 0
+    assert _occlusion_pass(renderer.plotter) is None
+
+
+def test_shadows_shade_the_picture_smoothly_and_come_off_without_a_trace():
+    from vtkmodules.vtkRenderingOpenGL2 import vtkOpenGLFXAAPass
+
+    plotter = pv.Plotter(off_screen=True, window_size=(240, 240))
+    renderer = StructureRenderer(plotter, replace(RenderSettings(), atom_scale=1.0))
+    renderer.set_structure(Structure.from_ase(
+        bulk("NaCl", "rocksalt", a=5.64, cubic=True).repeat((2, 2, 2))))
+    plotter.view_isometric()
+    plain = _shot(plotter)
+    rebuilds = []
+    original = renderer._rebuild
+    renderer._rebuild = lambda: (rebuilds.append(1), original())
+
+    renderer.set_settings(replace(renderer.settings, shadows=1.0))
+    shaded = _shot(plotter)
+    assert rebuilds == []                       # a render pass, not a redraw
+    reach = 2.0 * np.median(renderer._atom_radii(renderer._numbers))
+    assert _occlusion_pass(plotter).GetRadius() == pytest.approx(reach, abs=1e-3)
+    # The pass switches VTK's multisampling off; FXAA after it smooths the edges.
+    assert isinstance(plotter.renderer.GetPass(), vtkOpenGLFXAAPass)
+    assert not np.array_equal(shaded, plain)
+
+    renderer.set_settings(replace(renderer.settings, shadows=0.0))
+    assert _occlusion_pass(plotter) is None
+    assert plotter.renderer.GetPass() is None
+    assert np.array_equal(_shot(plotter), plain)
+
+
+def test_the_shadows_reach_follows_the_size_the_atoms_are_drawn_at():
+    plotter = pv.Plotter(off_screen=True, window_size=(120, 120))
+    renderer = StructureRenderer(plotter, replace(RenderSettings(), shadows=0.5))
+    renderer.set_structure(Structure.from_ase(bulk("NaCl", "rocksalt", a=5.64, cubic=True)))
+    small = _occlusion_pass(plotter).GetRadius()
+    renderer.set_settings(replace(renderer.settings, atom_scale=1.0))   # a full rebuild
+    assert _occlusion_pass(plotter).GetRadius() == pytest.approx(2 * small, rel=1e-3)
+    renderer.set_settings(replace(renderer.settings, atom_radii="vdw"))
+    assert _occlusion_pass(plotter).GetRadius() > 2 * small
+    renderer.set_structure(Structure.from_ase(bulk("Cu", "fcc", a=3.6, cubic=True)))
+    assert _occlusion_pass(plotter) is not None
+
+
+def test_a_renderer_made_with_shadows_draws_with_them():
+    """How an exported animation is made: a fresh off-screen plotter and the
+    view's settings, so its frames are shaded as the view is."""
+    plotter = pv.Plotter(off_screen=True, window_size=(120, 120))
+    renderer = StructureRenderer(plotter, replace(RenderSettings(), shadows=0.8))
+    renderer.set_structure(Structure.from_ase(bulk("NaCl", "rocksalt", a=5.64, cubic=True)))
+    assert _occlusion_pass(plotter) is not None
+
+
+def test_a_display_change_keeps_the_zoom_of_a_parallel_projection():
+    """In a parallel projection the zoom is the camera's parallel scale. A
+    colour, an opacity or the occlusion leaves it where the user put it."""
+    plotter = pv.Plotter(off_screen=True, window_size=(120, 120))
+    renderer = StructureRenderer(plotter)
+    renderer.set_structure(Structure.from_ase(bulk("NaCl", "rocksalt", a=5.64, cubic=True)))
+    assert plotter.camera.parallel_projection
+    plotter.camera.parallel_scale = plotter.camera.parallel_scale / 2
+    zoomed = plotter.camera.parallel_scale
+    for changed in (dict(atom_opacity=0.5), dict(cell_color="#ff0000"),
+                    dict(shadows=1.0), dict(lighting="soft"), dict(light_direction="left"),
+                    dict(background_color="#202020")):
+        renderer.set_settings(replace(renderer.settings, **changed))
+        assert plotter.camera.parallel_scale == pytest.approx(zoomed), changed
+
+    # Switching the projection still works both ways.
+    renderer.set_settings(replace(renderer.settings, parallel_projection=False))
+    assert not plotter.camera.parallel_projection
+    renderer.set_settings(replace(renderer.settings, parallel_projection=True))
+    assert plotter.camera.parallel_projection
+
+
+# ── radii, sphere detail and outlines ─────────────────────────────────────
+def _sodium_chloride_renderer(size=(200, 200), **settings):
+    plotter = pv.Plotter(off_screen=True, window_size=size)
+    renderer = StructureRenderer(plotter, replace(RenderSettings(), **settings))
+    renderer.set_structure(Structure.from_ase(bulk("NaCl", "rocksalt", a=5.64, cubic=True)))
+    return renderer
+
+
+def test_spheres_can_be_drawn_at_their_van_der_waals_radii():
+    from crystalline.core import elements
+
+    renderer = _sodium_chloride_renderer(atom_radii="vdw", atom_scale=1.0)
+    assert np.allclose(renderer._radii, elements.vdw_radii(renderer._numbers))
+    mesh, positions = renderer._atom_mesh_obj, renderer._positions
+    sodium = int(np.nonzero(renderer._numbers == 11)[0][0])
+    index, unit, _radii = renderer._atom_follow
+    drawn = np.linalg.norm(mesh.points[np.repeat(index, len(unit)) == sodium]
+                           - positions[sodium], axis=1)
+    assert drawn.max() == pytest.approx(elements.vdw_radii([11])[0], rel=1e-5)
+
+
+def test_the_sphere_detail_is_the_segments_asked_for_or_the_atom_counts():
+    automatic = _sodium_chloride_renderer()
+    coarse = _sodium_chloride_renderer(sphere_detail=16)
+
+    def points_per_sphere(renderer):
+        return len(renderer._atom_mesh_obj.points) // len(renderer._numbers)
+
+    assert points_per_sphere(automatic) == len(pv.Sphere(theta_resolution=32,
+                                                         phi_resolution=32).points)
+    assert points_per_sphere(coarse) == len(pv.Sphere(theta_resolution=16,
+                                                      phi_resolution=16).points)
+
+
+def _draw(renderer):
+    """Draw a frame for real: an off-screen plotter's own ``render`` waits for
+    a ``show`` that tests never call."""
+    renderer.plotter.render_window.Render()
+
+
+def test_no_silhouette_is_drawn_at_width_zero():
+    renderer = _sodium_chloride_renderer()
+    _draw(renderer)
+    assert renderer._silhouette_actor is None
+
+
+from crystalline.viz.renderer import _SILHOUETTE_SIDES  # noqa: E402
+
+
+def _silhouetted(size=(200, 200), **settings):
+    renderer = _sodium_chloride_renderer(size, silhouette_width=2.0, **settings)
+    renderer.plotter.view_isometric()
+    _draw(renderer)
+    return renderer
+
+
+def test_silhouettes_take_no_clicks_and_leave_the_framing_alone():
+    renderer = _silhouetted()
+    actor = renderer._silhouette_actor
+    assert not actor.GetPickable() and not actor.GetUseBounds()
+    assert renderer._silhouette_mesh.n_cells > 0
+
+
+def test_a_silhouette_band_lies_just_outside_each_sphere_facing_the_camera():
+    for parallel in (True, False):
+        renderer = _silhouetted(parallel_projection=parallel)
+        camera = renderer.plotter.camera
+        eye = np.asarray(camera.position)
+        sides = _SILHOUETTE_SIDES
+        first = renderer._silhouette_mesh.points[: 2 * sides]
+        centre, radius = renderer._positions[renderer._sphere_index[0]], renderer._radii[0]
+        inner, outer = first[:sides], first[sides:]
+        if parallel:
+            forward = np.asarray(camera.direction)
+            assert np.allclose((first - centre) @ forward, 0.0, atol=1e-9)
+            # It starts inside the edge by as much as a 32-segment sphere's facets fall short.
+            assert np.allclose(np.linalg.norm(inner - centre, axis=1),
+                               radius * np.cos(np.pi / 31))
+        # Every point of the band is on or just outside the sphere's edge as seen:
+        # the sight line to it passes the centre at no less than (nearly) the radius.
+        sight = first - eye
+        sight /= np.linalg.norm(sight, axis=1, keepdims=True)
+        to_centre = centre - eye
+        miss = np.linalg.norm(to_centre - (to_centre @ sight.T)[:, None] * sight, axis=1)
+        assert np.all(miss > radius * 0.99)
+        assert np.all(np.linalg.norm(outer - centre, axis=1) > radius)
+        renderer.plotter.close()
+
+
+def test_a_silhouette_is_as_many_pixels_wide_at_any_zoom():
+    def width_in_pixels(zoom):
+        renderer = _silhouetted(parallel_projection=True)
+        renderer.plotter.camera.zoom(zoom)
+        _draw(renderer)
+        points = renderer._silhouette_mesh.points
+        sides = _SILHOUETTE_SIDES
+        centre = renderer._positions[renderer._sphere_index[0]]
+        band = (np.linalg.norm(points[sides:2 * sides] - centre, axis=1).mean()
+                - renderer._radii[0])
+        per_pixel = 2 * renderer.plotter.camera.parallel_scale / 200
+        renderer.plotter.close()
+        return band / per_pixel
+
+    assert width_in_pixels(1.0) == pytest.approx(2.0, rel=0.02)
+    assert width_in_pixels(3.0) == pytest.approx(2.0, rel=0.02)
+
+
+def test_silhouettes_darken_the_edges_of_the_picture():
+    from crystalline.viz.export import capture_view
+
+    def dark_pixels(**settings):
+        renderer = _sodium_chloride_renderer(**settings)
+        renderer.plotter.view_isometric()
+        image = capture_view(renderer.plotter).astype(int)
+        renderer.plotter.close()
+        return int((image.sum(-1) < 60).sum())
+
+    assert dark_pixels(silhouette_width=2.0) > dark_pixels() + 200
+
+
+def test_bonds_get_a_silhouette_on_both_sides():
+    renderer = _silhouetted(show_bonds=True, bond_tolerance=1.6)
+    start, end = renderer._bond_ends
+    assert len(start) > 0
+    atoms = len(renderer._sphere_index)
+    points = renderer._silhouette_mesh.points
+    sides = _SILHOUETTE_SIDES
+    assert len(points) == atoms * 2 * sides + 8 * len(start)
+    strips = points[atoms * 2 * sides:].reshape(len(start), 8, 3)
+    axis = (end - start) / np.linalg.norm(end - start, axis=1, keepdims=True)
+    for corner in (0, 4):     # one strip either side of the bond's axis
+        offset = strips[:, corner] - start
+        assert np.allclose(np.einsum("ij,ij->i", offset, axis), 0.0, atol=1e-9)
+    assert np.allclose(strips[:, 0] - start, -(strips[:, 4] - start))
+
+
+def test_the_silhouettes_follow_the_atoms_and_the_camera():
+    renderer = _silhouetted()
+    before = renderer._silhouette_mesh.points.copy()
+    renderer.update_positions(renderer._positions + np.array([0.3, 0.0, 0.0]))
+    _draw(renderer)
+    moved = renderer._silhouette_mesh.points.copy()
+    assert np.allclose(moved - before, [0.3, 0.0, 0.0])
+    renderer.plotter.camera.azimuth = renderer.plotter.camera.azimuth + 30
+    _draw(renderer)
+    assert not np.allclose(renderer._silhouette_mesh.points, moved)
+
+
+def test_silhouettes_come_and_go_and_change_colour_without_a_rebuild():
+    renderer = _sodium_chloride_renderer()
+    rebuilds = []
+    original = renderer._rebuild
+    renderer._rebuild = lambda: (rebuilds.append(1), original())
+
+    renderer.set_settings(replace(renderer.settings, silhouette_width=1.0,
+                                  silhouette_color="#ff0000"))
+    _draw(renderer)
+    assert renderer._silhouette_mesh.n_cells > 0
+    assert np.allclose(renderer._silhouette_actor.GetProperty().GetColor(), (1, 0, 0))
+    renderer.set_settings(replace(renderer.settings, silhouette_width=0.0))
+    assert renderer._silhouette_actor is None
+    assert rebuilds == []
+
+
+def test_silhouettes_survive_a_rebuild():
+    renderer = _silhouetted()
+    renderer.refresh()
+    _draw(renderer)
+    assert renderer._silhouette_mesh.n_cells > 0
+
+
+def test_the_finish_sets_the_highlight_without_a_rebuild():
+    renderer = _sodium_chloride_renderer()
+    prop = renderer._atom_actor.GetProperty()
+    assert (prop.GetSpecular(), prop.GetSpecularPower()) == (0.5, 15)   # satin, as before
+    rebuilds = []
+    original = renderer._rebuild
+    renderer._rebuild = lambda: (rebuilds.append(1), original())
+    renderer.set_settings(replace(renderer.settings, surface_finish="matte"))
+    assert renderer._atom_actor.GetProperty().GetSpecular() == 0.0
+    renderer.set_settings(replace(renderer.settings, surface_finish="glossy"))
+    assert renderer._atom_actor.GetProperty().GetSpecular() == 1.0
+    assert rebuilds == []
+
+
+def test_atoms_drawn_afresh_keep_the_finish():
+    renderer = _sodium_chloride_renderer(surface_finish="glossy")
+    renderer.refresh()
+    prop = renderer._atom_actor.GetProperty()
+    assert (prop.GetSpecular(), prop.GetSpecularPower()) == (1.0, 80.0)
+
+
+def test_automatic_sphere_detail_stays_fine_until_the_atoms_are_many():
+    from crystalline.viz.renderer import _sphere_resolution
+
+    assert _sphere_resolution(64) == 32
+    assert _sphere_resolution(1500) == 32
+    assert _sphere_resolution(2880) == 24     # a 2x2x2 ZIF-8 cell
+    assert _sphere_resolution(6000) == 16
+    assert _sphere_resolution(100_000) == 8
+    assert _sphere_resolution(100_000, detail=32) == 32   # asked for, it is drawn
+
+
+def test_spheres_carry_their_own_normals():
+    """Given, not filtered: a normals filter copies the mesh and runs again on
+    every move."""
+    renderer = _sodium_chloride_renderer()
+    mesh = renderer._atom_mesh_obj
+    index, unit, _radii = renderer._atom_follow
+    assert np.allclose(mesh.point_data["Normals"], np.tile(unit, (len(index), 1)), atol=1e-6)
+    assert renderer._atom_actor.GetMapper().GetInput().GetPointData().GetNormals() is not None
+
+
+# ── lighting style and direction ───────────────────────────────────────────
+def _lights(renderer):
+    return [(light.GetIntensity(), np.array(light.GetPosition()), light.GetLightType())
+            for light in renderer.plotter.renderer.lights]
+
+
+def _kit():
+    reference = pv.Plotter(off_screen=True)
+    reference.enable_lightkit()
+    kit = [(light.GetIntensity(), np.array(light.GetPosition()), light.GetLightType())
+           for light in reference.renderer.lights]
+    reference.close()
+    return kit
+
+
+def test_the_default_lighting_is_the_kit_as_vtk_makes_it():
+    renderer = _sodium_chloride_renderer()
+    for (mine, where, kind), (theirs, there, their_kind) in zip(_lights(renderer), _kit()):
+        assert mine == pytest.approx(theirs)
+        assert np.allclose(where, there) and kind == their_kind
+
+
+def _key(renderer):
+    lights = [l for l in _lights(renderer) if l[2] != 1]
+    return max(lights, key=lambda l: l[0])
+
+
+def test_soft_lighting_takes_light_from_the_key_and_strong_gives_it_more():
+    def key_share(style):
+        renderer = _sodium_chloride_renderer(lighting=style)
+        total = sum(l[0] for l in _lights(renderer))
+        return _key(renderer)[0] / total
+
+    assert key_share("soft") < key_share("standard") < key_share("strong")
+
+
+def test_the_light_comes_from_the_side_asked_for():
+    for direction, side in (("left", -1), ("right", 1), ("above left", -1), ("above right", 1)):
+        renderer = _sodium_chloride_renderer(lighting="strong", light_direction=direction)
+        assert np.sign(_key(renderer)[1][0]) == side, direction
+    above = _key(_sodium_chloride_renderer(light_direction="above left"))[1]
+    assert above[1] > 0.5
+
+
+def test_no_lighting_choice_makes_a_sphere_darker_or_brighter():
+    from crystalline.viz.export import capture_view
+
+    def brightness(**settings):
+        plotter = pv.Plotter(off_screen=True, window_size=(200, 200))
+        renderer = StructureRenderer(plotter, replace(
+            RenderSettings(), show_cell=False, show_bonds=False, background_color="black",
+            **settings))
+        from ase import Atoms
+
+        renderer.set_structure(Structure.from_ase(Atoms("Cu", positions=[[0.0, 0.0, 0.0]])))
+        plotter.reset_camera()
+        image = capture_view(plotter).astype(float).mean(-1)
+        plotter.close()
+        return image[image > 3].mean()
+
+    standard = brightness()
+    for style in ("soft", "strong"):
+        for direction in ("above left", "above", "left", "front", "right"):
+            assert brightness(lighting=style, light_direction=direction) == pytest.approx(
+                standard, rel=0.12), (style, direction)
+
+
+def test_shadows_raise_the_lights_by_what_they_take():
+    plain = sum(l[0] for l in _lights(_sodium_chloride_renderer()))
+    shaded = sum(l[0] for l in _lights(_sodium_chloride_renderer(shadows=1.0)))
+    assert shaded > plain

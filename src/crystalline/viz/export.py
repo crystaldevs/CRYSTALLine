@@ -50,11 +50,23 @@ def capture_view(plotter, *, scale: int = 1, transparent: bool = False) -> np.nd
 
     ``FixBoundaryOn`` is what keeps a supersampled capture seamless: above
     ``scale=1`` VTK renders the view in tiles, and without it the seams show.
+    That holds for geometry, not for a pass that works on the drawn picture,
+    such as ambient occlusion: each tile would be shaded from its own pixels
+    alone, and the tiles' edges show. With such a pass the view is drawn once,
+    at the full size, wherever that fits (:func:`_capture_whole`).
     """
+    window = plotter.render_window if hasattr(plotter, "render_window") else plotter.ren_win
+    if scale > 1 and _has_picture_pass(window):
+        return _capture_whole(window, int(scale), transparent)
+    return _read_window(window, scale=scale, transparent=transparent)
+
+
+def _read_window(window, *, scale: int = 1, transparent: bool = False) -> np.ndarray:
+    """What :func:`capture_view` reads: ``window`` drawn and read back, in tiles
+    above ``scale=1``."""
     from vtkmodules.util.numpy_support import vtk_to_numpy
     from vtkmodules.vtkRenderingCore import vtkWindowToImageFilter
 
-    window = plotter.render_window if hasattr(plotter, "render_window") else plotter.ren_win
     filt = vtkWindowToImageFilter()
     filt.SetInput(window)
     filt.SetScale(max(1, int(scale)))
@@ -77,6 +89,47 @@ def capture_view(plotter, *, scale: int = 1, transparent: bool = False) -> np.nd
     values = vtk_to_numpy(image.GetPointData().GetScalars())
     # VTK counts rows from the bottom; an image is written from the top.
     return values.reshape(height, width, -1)[::-1]
+
+
+# The most pixels a view with a picture pass is drawn at in one piece: about
+# 2.7 GB of buffers while it draws.
+_WHOLE_CAPTURE_PIXELS = 32_000_000
+
+
+def _renderers(window) -> list:
+    collection = window.GetRenderers()
+    return [collection.GetItemAsObject(i) for i in range(collection.GetNumberOfItems())]
+
+
+def _has_picture_pass(window) -> bool:
+    """Whether a renderer of ``window`` draws through a render pass: ambient
+    occlusion, or any other that works on the picture drawn."""
+    return any(renderer.GetPass() is not None for renderer in _renderers(window))
+
+
+def _capture_whole(window, scale: int, transparent: bool) -> np.ndarray:
+    """``window``'s view drawn once at ``scale`` times its size.
+
+    The window is given that size for the one draw and its own back at once,
+    before anything else can draw: no second render window (which is what
+    faults on macOS, see :meth:`~crystalline.ui.viewport.Viewport.held`), and no
+    tiles. Line widths and labels keep their sizes in pixels, as in a tiled
+    capture.
+
+    A picture pass keeps several floating-point buffers per pixel, about 85
+    bytes in all: 1 GB for a full-screen Retina view at ×2, 4.5 GB at ×4. Above
+    :data:`_WHOLE_CAPTURE_PIXELS` the view is captured in tiles instead, whose
+    edges can show faintly in the shading.
+    """
+    width, height = window.GetSize()
+    if width * height * scale * scale > _WHOLE_CAPTURE_PIXELS:
+        return _read_window(window, scale=scale, transparent=transparent)
+    window.SetSize(width * scale, height * scale)
+    try:
+        return _read_window(window, transparent=transparent).copy()
+    finally:
+        window.SetSize(width, height)
+        window.Render()
 
 
 def save_view_image(

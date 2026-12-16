@@ -69,7 +69,8 @@ vibrational modes on the right.
    lattice plane, on whatever grid CRYSTAL computed them on.
 7. **A view you control.** Atoms, bonds, hydrogen bonds, coordination
    polyhedra and cell edges are each switched and styled from the Display
-   panel.
+   panel. Shadows, lighting and silhouettes set how the scene is rendered,
+   alone or together as a [style](viewer.md#styles).
 
 ## Not supported yet
 

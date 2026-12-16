@@ -44,6 +44,14 @@ from crystalline.viz.render_settings import RenderSettings
 # Probability levels offered for the ellipsoid surface. 50% is what ORTEP and
 # every structure report use; the higher ones are for seeing a small tensor.
 _ADP_PROBABILITIES = (0.50, 0.75, 0.90, 0.99)
+# The radius a sphere's size is a fraction of, as named and as stored.
+_RADII = (("Covalent", "covalent"), ("Van der Waals", "vdw"))
+# Segments around a sphere; 0 leaves it to the atom count.
+_SPHERE_DETAIL = (("Automatic", 0), ("Low", 8), ("Medium", 16), ("High", 32))
+_FINISHES = (("Matte", "matte"), ("Satin", "satin"), ("Glossy", "glossy"))
+_LIGHTING = (("Standard", "standard"), ("Soft", "soft"), ("Strong", "strong"))
+_LIGHT_FROM = (("Above left", "above left"), ("Above", "above"), ("Above right", "above right"),
+               ("Left", "left"), ("Front", "front"), ("Right", "right"))
 
 # How long a *continuous* control (a slider or its spin box) waits for the drag
 # to settle before reporting the change. A slider spans 1000 steps, so dragging
@@ -68,6 +76,11 @@ def _subheading(text: str) -> QLabel:
     label.setProperty("role", "subheading")
     label.setStyleSheet("color: palette(mid); margin-top: 6px;")
     return label
+
+
+def _option_index(options, value) -> int:
+    """Where ``value`` is among ``(name, value)`` ``options``; the first if absent."""
+    return next((i for i, (_name, stored) in enumerate(options) if stored == value), 0)
 
 
 def _closest_index(values, target: float) -> int:
@@ -143,6 +156,10 @@ class DisplayPanel(QWidget):
         atoms = self._group(layout, "Atoms", collapsed=True)
         self._atom_scale = self._float_row(atoms, "Size", settings.atom_scale, 0.1, 2.0, 0.05)
         self._atom_opacity = self._float_row(atoms, "Opacity", settings.atom_opacity, 0.05, 1.0, 0.05)
+        self._atom_radii = self._combo(atoms, "Radii", [name for name, _ in _RADII],
+                                       _option_index(_RADII, settings.atom_radii))
+        self._atom_radii.setToolTip("Size is a fraction of this radius. Van der Waals radii at\n"
+                                    "size 1 give a space-filling picture.")
         self._show_labels = self._check(atoms, "Element labels", settings.show_atom_labels)
         self._label_size = self._int_row(atoms, "Label size", settings.atom_label_size, 6, 40)
         self._atom_label_color = settings.atom_label_color
@@ -258,6 +275,31 @@ class DisplayPanel(QWidget):
         )
         self._show_axes = self._check(view, "a/b/c axes", settings.show_lattice_vectors)
         self._show_orient = self._check(view, "Orientation marker", settings.show_orientation_axes)
+        self._sphere_detail = self._combo(view, "Sphere detail",
+                                          [name for name, _ in _SPHERE_DETAIL],
+                                          _option_index(_SPHERE_DETAIL, settings.sphere_detail))
+        self._sphere_detail.setToolTip("How smooth the spheres are. Automatic makes them coarser\n"
+                                       "as the number of atoms grows.")
+        self._finish = self._combo(view, "Finish", [name for name, _ in _FINISHES],
+                                   _option_index(_FINISHES, settings.surface_finish))
+        self._finish.setToolTip("How the atoms catch the light: no highlight, a soft one,\n"
+                                "or a small bright one.")
+        self._lighting = self._combo(view, "Lighting", [name for name, _ in _LIGHTING],
+                                     _option_index(_LIGHTING, settings.lighting))
+        self._lighting.setToolTip("Soft spreads the light evenly and leaves the shading to the\n"
+                                  "shadows; strong takes most of it from one light.")
+        self._light_from = self._combo(view, "Light from", [name for name, _ in _LIGHT_FROM],
+                                       _option_index(_LIGHT_FROM, settings.light_direction))
+        self._light_from.setToolTip("Where the main light comes from, as you look at the picture.")
+        self._shadows = self._float_row(view, "Shadows", settings.shadows, 0.0, 1.0, 0.05)
+        self._shadows.setToolTip("How strongly atoms shade their neighbours (ambient occlusion).\n"
+                                 "0 turns it off.")
+        self._silhouette = self._float_row(
+            view, "Silhouette (px)", settings.silhouette_width, 0.0, 5.0, 0.5)
+        self._silhouette.setToolTip("Lines along the edges of atoms and bonds, this many pixels\n"
+                                    "wide at any zoom. 0 draws none.")
+        self._silhouette_color = settings.silhouette_color
+        self._color_row(view, "Silhouette colour", "_silhouette_color")
 
         layout.addStretch(1)
 
@@ -281,8 +323,8 @@ class DisplayPanel(QWidget):
         self._reset_button.setObjectName("resetDefaults")
         self._reset_button.setFlat(True)
         self._reset_button.setCursor(Qt.PointingHandCursor)
-        self._reset_button.setToolTip("Every setting back to its default. The background "
-                                      "keeps following the app's light or dark appearance.")
+        self._reset_button.setToolTip("Every setting back to its default, and the background "
+                                      "to the app's light or dark one.")
         self._reset_button.clicked.connect(self.reset)
         row.addWidget(self._reset_button)
         outer.addWidget(footer)
@@ -539,14 +581,21 @@ class DisplayPanel(QWidget):
                              "background. Click to choose a colour.")
 
     def reset(self) -> None:
-        """Every setting back to its default — except the background.
+        """Every setting back to its default, the background to the app's.
 
-        The background follows the app's light or dark appearance, and a reset
-        that turned a dark viewport white would read as a fault, not a default.
+        The default background is the one of the app's light or dark
+        appearance, not the white in :class:`RenderSettings`: a reset that
+        turned a dark viewport white would read as a fault. A ground the user
+        chose goes too, and the background follows the appearance again.
         """
         from dataclasses import replace
 
-        self.load(replace(RenderSettings(), background_color=self._bg_color))
+        from PySide6.QtWidgets import QApplication
+
+        from crystalline.ui import theme
+
+        ground = theme.active_palette(QApplication.instance()).scene
+        self.load(replace(RenderSettings(), background_color=ground))
         self._emit()
 
     def load(self, settings: RenderSettings) -> None:
@@ -564,6 +613,8 @@ class DisplayPanel(QWidget):
                                (self._adp_opacity, settings.adp_opacity),
                                (self._arrow_scale, settings.mode_arrow_scale),
                                (self._label_size, settings.atom_label_size),
+                               (self._shadows, settings.shadows),
+                               (self._silhouette, settings.silhouette_width),
                                (self._poly_min, settings.polyhedra_min_vertices)):
                 box.setValue(value)
             for check, value in ((self._show_labels, settings.show_atom_labels),
@@ -582,6 +633,12 @@ class DisplayPanel(QWidget):
             self._adp_probability.setCurrentIndex(
                 _closest_index(_ADP_PROBABILITIES, settings.adp_probability))
             self._projection.setCurrentIndex(1 if settings.parallel_projection else 0)
+            self._atom_radii.setCurrentIndex(_option_index(_RADII, settings.atom_radii))
+            self._sphere_detail.setCurrentIndex(
+                _option_index(_SPHERE_DETAIL, settings.sphere_detail))
+            self._finish.setCurrentIndex(_option_index(_FINISHES, settings.surface_finish))
+            self._lighting.setCurrentIndex(_option_index(_LIGHTING, settings.lighting))
+            self._light_from.setCurrentIndex(_option_index(_LIGHT_FROM, settings.light_direction))
             for attr, value in (("_bg_color", settings.background_color),
                                 ("_atom_label_color", settings.atom_label_color),
                                 ("_bond_color", settings.bond_color),
@@ -592,7 +649,8 @@ class DisplayPanel(QWidget):
                                 ("_measure_line_color", settings.measure_line_color),
                                 ("_symmetry_axis_color", settings.symmetry_axis_color),
                                 ("_symmetry_plane_color", settings.symmetry_plane_color),
-                                ("_symmetry_point_color", settings.symmetry_point_color)):
+                                ("_symmetry_point_color", settings.symmetry_point_color),
+                                ("_silhouette_color", settings.silhouette_color)):
                 setattr(self, attr, value)
                 button = self._color_buttons.get(attr)
                 if button is not None:
@@ -665,10 +723,17 @@ class DisplayPanel(QWidget):
         self._settle.stop()
         if self._loading:
             return
-        self._on_change(
+        self._on_change(self.settings())
+
+    def settings(self) -> RenderSettings:
+        """The settings the controls show."""
+        return (
             RenderSettings(
                 atom_scale=self._atom_scale.value(),
                 atom_opacity=self._atom_opacity.value(),
+                atom_radii=_RADII[self._atom_radii.currentIndex()][1],
+                sphere_detail=_SPHERE_DETAIL[self._sphere_detail.currentIndex()][1],
+                surface_finish=_FINISHES[self._finish.currentIndex()][1],
                 atom_colors=tuple(sorted((int(z), c) for z, c in self._atom_colors.items())),
                 show_atom_labels=self._show_labels.isChecked(),
                 atom_label_size=self._label_size.value(),
@@ -705,8 +770,19 @@ class DisplayPanel(QWidget):
                 symmetry_point_color=self._symmetry_point_color,
                 background_color=self._bg_color,
                 parallel_projection=self._projection.currentIndex() == 1,
+                shadows=self._shadows.value(),
+                lighting=_LIGHTING[self._lighting.currentIndex()][1],
+                light_direction=_LIGHT_FROM[self._light_from.currentIndex()][1],
+                silhouette_width=self._silhouette.value(),
+                silhouette_color=self._silhouette_color,
             )
         )
+
+    def apply(self, settings: RenderSettings) -> None:
+        """Show ``settings`` in the controls and pass them on, as a change made
+        here would be: how a quick style chosen elsewhere reaches the view."""
+        self.load(settings)
+        self._emit()
 
 
 __all__ = ["DisplayPanel"]

@@ -16,7 +16,15 @@ class RenderSettings:
     """How the structure is drawn. All fields have sensible ball-and-stick defaults."""
 
     # atoms
-    atom_scale: float = 0.5      # sphere radius as a fraction of the covalent radius
+    atom_scale: float = 0.5      # sphere radius as a fraction of the radius below
+    # Which radius a sphere is a fraction of: "covalent", or "vdw" (van der
+    # Waals) for space-filling pictures at a scale of 1.
+    atom_radii: str = "covalent"
+    # Segments around each sphere. 0 lets the atom count decide: fewer for a
+    # large cell, where every one costs, and facets show at the edges.
+    sphere_detail: int = 0
+    # How atoms and ellipsoids catch the light: "matte", "satin" or "glossy".
+    surface_finish: str = "satin"
     atom_opacity: float = 1.0    # 1 = opaque, <1 = translucent
     # Per-element colour overrides as an immutable tuple of ``(atomic_number, "#rrggbb")``
     # pairs (kept hashable so the frozen dataclass stays well-behaved); elements
@@ -109,6 +117,19 @@ class RenderSettings:
     background_color: str = "white"
     parallel_projection: bool = True    # orthographic by default; perspective when False
     show_orientation_axes: bool = False  # the little xyz marker in the corner
+    # Shadows (ambient occlusion), 0 to 1: how strongly atoms shade their
+    # neighbours, so a crevice is darker than a surface that faces the viewer.
+    # 0 is off, and the default: it changes how every picture looks.
+    shadows: float = 0.0
+    # The lights: "standard", "soft" (even, leaving the shading to shadows) or
+    # "strong" (most of it from one light), and where the main light comes
+    # from, "above" being the standard place.
+    lighting: str = "standard"
+    light_direction: str = "above"
+    # Silhouettes: lines along the edges of atoms and bonds as seen, this many
+    # screen points wide at any zoom; 0 draws none.
+    silhouette_width: float = 0.0
+    silhouette_color: str = "#000000"
 
 
 __all__ = ["RenderSettings"]

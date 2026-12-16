@@ -737,6 +737,7 @@ class MainWindow(QMainWindow):
         self._update_cnm_actions()
         self._update_import_action()
         self._update_export_actions()
+        self._update_style_box()
         if getattr(self, "_edit_tool_actions", None) is not None:
             self._update_edit_actions()
         self._update_status()
@@ -2814,10 +2815,48 @@ class MainWindow(QMainWindow):
         are staged rather than drawn, so the settings change below is the single
         rebuild the user sees.
         """
+        from crystalline.viz import styles
+
         renderer = self.viewport.renderer
         if settings.adp_temperature_index != renderer.settings.adp_temperature_index:
             self._refresh_adp_tensors(settings.adp_temperature_index, redraw=False)
         renderer.set_settings(settings)
+        if styles.style_of(settings) == styles.CUSTOM:
+            self._custom_style = styles.style_fields(settings)   # what Custom brings back
+        self._update_style_box()
+
+    def _choose_style(self, key: str) -> None:
+        """Draw the tab on screen in the quick style ``key``.
+
+        Applied through the Display panel, so its controls show the style and
+        the view gets it by the route any change made there takes. Custom
+        brings back the style settings last set by hand, if there are any.
+        """
+        from crystalline.viz import styles
+
+        panel = self.display_panel
+        if panel is None:
+            return
+        current = panel.settings()
+        if key == styles.CUSTOM:
+            fields = getattr(self, "_custom_style", None)
+            if fields:
+                panel.apply(styles.with_fields(current, fields))
+        else:
+            panel.apply(styles.with_style(current, key))
+        self._update_style_box()
+
+    def _update_style_box(self) -> None:
+        """Show the quick style the tab on screen is drawn in."""
+        from crystalline.viz import styles
+
+        box = getattr(self, "_style_box", None)
+        if box is None or self.viewport is None:
+            return
+        index = box.findData(styles.style_of(self.viewport.renderer.settings))
+        blocked = box.blockSignals(True)
+        box.setCurrentIndex(index)
+        box.blockSignals(blocked)
 
     def _restore_geometry(self) -> None:
         """Discard in-app edits and rebuild the originally-loaded geometry."""
